@@ -1,0 +1,1022 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!DOCTYPE article PUBLIC "-//NLM//DTD JATS (Z39.96) Journal Publishing DTD v1.2 20190208//EN"
+                  "JATS-publishing1.dtd">
+<article xmlns:mml="http://www.w3.org/1998/Math/MathML" xmlns:xlink="http://www.w3.org/1999/xlink" dtd-version="1.2" article-type="other">
+<front>
+<journal-meta>
+<journal-id></journal-id>
+<journal-title-group>
+<journal-title>Journal of Open Source Software</journal-title>
+<abbrev-journal-title>JOSS</abbrev-journal-title>
+</journal-title-group>
+<issn publication-format="electronic">2475-9066</issn>
+<publisher>
+<publisher-name>Open Journals</publisher-name>
+</publisher>
+</journal-meta>
+<article-meta>
+<article-id pub-id-type="publisher-id">11415</article-id>
+<article-id pub-id-type="doi">10.21105/joss.11415</article-id>
+<title-group>
+<article-title>spxtacular: A chainable Python library for mass spectrum
+processing</article-title>
+</title-group>
+<contrib-group>
+<contrib contrib-type="author">
+<contrib-id contrib-id-type="orcid">https://orcid.org/0000-0002-8434-9693</contrib-id>
+<name>
+<surname>Garrett</surname>
+<given-names>Patrick T.</given-names>
+</name>
+<email>pgarrett@scripps.edu</email>
+<xref ref-type="aff" rid="aff-1"/>
+</contrib>
+<contrib contrib-type="author">
+<contrib-id contrib-id-type="orcid">https://orcid.org/0000-0001-5267-1672</contrib-id>
+<name>
+<surname>Yates</surname>
+<given-names>John R.</given-names>
+<suffix>III</suffix>
+</name>
+<email>jyates@scripps.edu</email>
+<xref ref-type="aff" rid="aff-1"/>
+</contrib>
+<aff id="aff-1">
+<institution-wrap>
+<institution>The Scripps Research Institute, La Jolla, CA 92037,
+USA</institution>
+</institution-wrap>
+</aff>
+</contrib-group>
+<pub-date date-type="pub" publication-format="electronic" iso-8601-date="2026-09-24">
+<day>24</day>
+<month>9</month>
+<year>2026</year>
+</pub-date>
+<volume>11</volume>
+<issue>127</issue>
+<fpage>11415</fpage>
+<permissions>
+<copyright-statement>Authors of papers retain copyright and release the
+work under a Creative Commons Attribution 4.0 International License (CC
+BY 4.0)</copyright-statement>
+<copyright-year>2026</copyright-year>
+<copyright-holder>The article authors</copyright-holder>
+<license license-type="open-access" xlink:href="https://creativecommons.org/licenses/by/4.0/">
+<license-p>Authors of papers retain copyright and release the work under
+a Creative Commons Attribution 4.0 International License (CC BY
+4.0)</license-p>
+</license>
+</permissions>
+<kwd-group kwd-group-type="author">
+<kwd>Python</kwd>
+<kwd>mass spectrometry</kwd>
+<kwd>deconvolution</kwd>
+<kwd>visualization</kwd>
+<kwd>bioinformatics</kwd>
+<kwd>proteomics</kwd>
+<kwd>metabolomics</kwd>
+</kwd-group>
+</article-meta>
+</front>
+<body>
+<sec id="summary">
+  <title>Summary</title>
+  <p>A mass spectrometer reports a spectrum as a list of peaks, each
+  with a mass-to-charge ratio (m/z) and an intensity. Working out what
+  produced those peaks takes a sequence of steps, among them removing
+  noise, grouping isotopes, assigning charge, matching fragments and
+  scoring, and every intermediate result is itself a spectrum.
+  <bold>spxtacular</bold> is a Python library built around that: a
+  <monospace>Spectrum</monospace> object holds the peaks, every
+  processing method returns another <monospace>Spectrum</monospace>, and
+  what a step produces, such as charge assignments, isotope scores and
+  ion mobilities, stays aligned with the peaks it describes. A chain can
+  therefore be stopped at any point, inspected, plotted or written out,
+  and continued. The same library reads Bruker, Thermo, mzML and
+  peak-list data, carries it through processing and scoring, quantifies
+  isobaric reporter ions, and draws figures for a screen or a page.</p>
+  <fig id="figU003Aabstract">
+    <caption><p>The spxtacular workflow on one public spectrum
+    (ProteomeXchange dataset PXD000561, scan 17555, peptide
+    VLHPLEGAVVIIFK). Each panel is headed by the method call that
+    produced it: the spectrum as fetched, after denoising, after
+    deconvolution, after conversion to neutral masses and merging of the
+    ions seen at two charge states, and after scoring against the b and
+    y fragment ions from <monospace>peptacular</monospace>. The code
+    block is the complete script.</p></caption>
+    <graphic mimetype="image" mime-subtype="png" xlink:href="graphical_abstract.png" />
+  </fig>
+</sec>
+<sec id="statement-of-need">
+  <title>Statement of need</title>
+  <p>Identification and quantification pipelines take raw files and
+  return results, but the steps in between, such as deconvolution,
+  fragment matching and scoring, decide whether a method works. A
+  researcher checking a doubtful identification, or a developer testing
+  a new deconvolution setting, therefore needs to look at one spectrum
+  after each step and see what changed. Python already has strong tools
+  for parts of this task, compared in the next section, but following
+  one spectrum from a vendor file through deconvolution, fragment
+  matching and scoring to a figure means either adopting a large C++
+  framework through its bindings or combining several focused libraries.
+  Combining them means converting between spectrum representations and
+  carrying peak-level metadata, such as charge and isotope score, by
+  hand wherever the next representation has no field for it. spxtacular
+  is a NumPy-based library for that whole path, in which the result of
+  every step is a spectrum that can be inspected, plotted or passed to
+  another library before the next step runs. The intended users are
+  researchers who examine individual spectra, method developers who need
+  to see the effect of each processing step, and software authors who
+  need one stage of processing without a complete analysis pipeline.</p>
+</sec>
+<sec id="state-of-the-field">
+  <title>State of the field</title>
+  <p>Five Python packages overlap with spxtacular’s scope. Pyteomics
+  (<xref alt="Levitsky et al., 2019" rid="ref-levitsky2019pyteomics" ref-type="bibr">Levitsky
+  et al., 2019</xref>) emphasizes file access and proteomics utilities,
+  while pyOpenMS
+  (<xref alt="Röst et al., 2014" rid="ref-rost2014pyopenms" ref-type="bibr">Röst
+  et al., 2014</xref>) provides a broader data model and collection of
+  mass spectrometry algorithms. <monospace>ms_deisotope</monospace>
+  (<xref alt="Klein, heckendorfc, et al., 2024" rid="ref-msdeisotope" ref-type="bibr">Klein,
+  heckendorfc, et al., 2024</xref>) supports averagine-based deisotoping
+  and charge-state deconvolution, matchms
+  (<xref alt="Huber et al., 2020" rid="ref-huber2020matchms" ref-type="bibr">Huber
+  et al., 2020</xref>) supports composable spectrum processing and
+  similarity calculations, and spectrum_utils
+  (<xref alt="Bittremieux et al., 2023" rid="ref-bittremieux2023spectrumutils" ref-type="bibr">Bittremieux
+  et al., 2023</xref>) supports spectrum processing, annotation and
+  plotting. spxtacular differs by covering the path from vendor file to
+  annotated figure in one NumPy-based library whose processing methods
+  chain.</p>
+  <p>spxtacular began as spectrum-processing functions in
+  <monospace>peptacular</monospace>
+  (<xref alt="Garrett &amp; Yates, 2026c" rid="ref-peptacular" ref-type="bibr">Garrett
+  &amp; Yates, 2026c</xref>), split out to keep that package focused on
+  peptide chemistry. Building a separate package rather than
+  contributing to an existing one was a choice about implementation and
+  data models, not features. pyOpenMS algorithms are implemented in C++
+  and exposed through Python bindings, so a new processing step is a C++
+  contribution that also needs bindings and platform-specific builds,
+  and <monospace>ms_deisotope</monospace> likewise ships compiled
+  extensions and represents each peak as an object. spxtacular is
+  written in Python on NumPy arrays, is distributed as one pure-Python
+  wheel, and can be extended in Python. matchms is built for processing
+  and comparing tandem mass spectra, and a matchms spectrum does not
+  record which processing steps were applied to it or whether it is
+  profile, centroid, or deconvoluted. spxtacular stores both on the
+  spectrum, including the deconvolution and calibration settings.</p>
+  <p>spxtacular is designed for use alongside these packages. A matchms
+  user can read vendor data, centroid and deconvolute it in spxtacular,
+  then pass the spectra on with <monospace>to_matchms</monospace>, which
+  preserves per-peak charge, isotope score, and ion mobility under a
+  dedicated metadata key. A spectrum_utils user can convert in the other
+  direction, with a warning for fields its model does not carry. Each
+  conversion is one call, so spxtacular can be adopted for one stage
+  without replacing an existing pipeline.</p>
+</sec>
+<sec id="software-design">
+  <title>Software design</title>
+  <p>The core data structure is the <monospace>Spectrum</monospace>
+  object. It stores m/z values, intensity values, and optional
+  peak-level metadata in parallel arrays, so entries at the same
+  position describe the same peak. Processing methods return a new
+  spectrum by default, which leaves the input unchanged for a later step
+  or a re-run but requires memory for both input and result, so in-place
+  processing can be requested. A <monospace>SpectrumType</monospace>
+  value records whether data are profile, centroid, or deconvoluted and
+  rejects invalid operation sequences, such as neutral-mass conversion
+  before deconvolution.</p>
+  <p>Parallel arrays, rather than one object per peak, keep processing
+  vectorized and interoperable with NumPy and pandas, but alignment of
+  the metadata arrays is the library’s responsibility, not a property of
+  the type system. A single <monospace>Spectrum</monospace> class with a
+  state value is simpler to chain than separate classes, but an invalid
+  sequence fails at run time. Describing a figure once and letting
+  either backend draw it keeps the layout of interactive and print
+  output the same, but limits the description to what both backends
+  support. Greedy apex-first deconvolution, rather than a global fit
+  over all charge-state hypotheses, is fast and traces each assignment
+  to one seed and score, but resolves a crowded region locally rather
+  than optimally.</p>
+  <p>spxtacular builds on NumPy
+  (<xref alt="Harris et al., 2020" rid="ref-harris2020numpy" ref-type="bibr">Harris
+  et al., 2020</xref>), pandas
+  (<xref alt="McKinney, 2010" rid="ref-mckinney2010pandas" ref-type="bibr">McKinney,
+  2010</xref>), and Plotly
+  (<xref alt="Plotly Technologies Inc., 2015" rid="ref-plotly2015" ref-type="bibr">Plotly
+  Technologies Inc., 2015</xref>). Physical constants, element data, and
+  isobaric-tag definitions come from <monospace>tacular</monospace>
+  (<xref alt="Garrett, 2026" rid="ref-tacular" ref-type="bibr">Garrett,
+  2026</xref>), shared with <monospace>peptacular</monospace> and
+  <monospace>paftacular</monospace>, so the three libraries agree on
+  masses.</p>
+  <sec id="figures">
+    <title>Figures</title>
+    <p>Plots are generated from the spectrum and its peak-level
+    metadata: stick, mirror, fragment-annotated, mass-error,
+    sequence-coverage, faceted, extracted-ion chromatogram, and
+    reporter-ion plots, along with a peak table for screen readers. A
+    backend-neutral figure layer draws each plot with Plotly for
+    interactive exploration or with Matplotlib
+    (<xref alt="Hunter, 2007" rid="ref-hunter2007matplotlib" ref-type="bibr">Hunter,
+    2007</xref>) for print. <monospace>compose_figure</monospace>
+    arranges several plots as one lettered multi-panel figure.</p>
+  </sec>
+  <sec id="deconvolution-and-scoring">
+    <title>Deconvolution and scoring</title>
+    <p>Isotope-cluster detection follows a greedy, apex-first algorithm
+    related to MS-Deconv
+    (<xref alt="Liu et al., 2010" rid="ref-liu2010msdeconv" ref-type="bibr">Liu
+    et al., 2010</xref>) and THRASH
+    (<xref alt="Horn et al., 2000" rid="ref-horn2000thrash" ref-type="bibr">Horn
+    et al., 2000</xref>). Predicted isotope distributions are calculated
+    from an analyte-specific average elemental composition with a
+    BRAIN-style recurrence
+    (<xref alt="Dittwald &amp; Valkenborg, 2014" rid="ref-dittwald2014brain" ref-type="bibr">Dittwald
+    &amp; Valkenborg, 2014</xref>). Built-in models cover peptides,
+    glycans, lipids, DNA, and RNA, and users can define their own. The
+    most intense unused peak seeds a candidate cluster. For each
+    candidate charge state, the seed is aligned with the apex of the
+    predicted envelope or a neighboring isotope of similar predicted
+    abundance, and peaks are matched in both directions within
+    mass-error, relative-abundance, and optional ion-mobility limits.
+    Each candidate is scored against the complete predicted envelope
+    with the Bhattacharyya coefficient. Missing predicted peaks and
+    observed peaks whose intensities exceed the prediction lower the
+    score, and missing isotopes above a user-selected detection
+    threshold receive an additional penalty. This apex-first algorithm
+    can infer the monoisotopic m/z when the monoisotopic peak is
+    absent.</p>
+    <p>Fragment matches can be evaluated with a base-10 hyperscore
+    following the dot-product and factorial structure of X!Tandem
+    (<xref alt="Craig &amp; Beavis, 2004" rid="ref-craig2004tandem" ref-type="bibr">Craig
+    &amp; Beavis, 2004</xref>), with unit theoretical intensities and
+    deduplicated peak contributions, the normalized spectral contrast
+    angle
+    (<xref alt="Toprak et al., 2014" rid="ref-toprak2014spectralangle" ref-type="bibr">Toprak
+    et al., 2014</xref>), matched fraction, and mass-error statistics.
+    Spectra can be compared with cosine, modified-cosine
+    (<xref alt="Watrous et al., 2012" rid="ref-watrous2012networking" ref-type="bibr">Watrous
+    et al., 2012</xref>), and spectral-entropy
+    (<xref alt="Li et al., 2021" rid="ref-li2021entropy" ref-type="bibr">Li
+    et al., 2021</xref>) similarity.</p>
+  </sec>
+  <sec id="reporter-ion-quantification">
+    <title>Reporter-ion quantification</title>
+    <p>Isobaric labelling with tandem mass tags (TMT and TMTpro)
+    (<xref alt="Thompson et al., 2003" rid="ref-thompson2003tmt" ref-type="bibr">Thompson
+    et al., 2003</xref>) or iTRAQ
+    (<xref alt="Ross et al., 2004" rid="ref-ross2004itraq" ref-type="bibr">Ross
+    et al., 2004</xref>) is quantified from reporter ions.
+    <monospace>extract_reporter_ions</monospace> takes the most intense
+    peak within a tolerance of each channel’s reporter m/z, and
+    <monospace>reporter_ion_table</monospace> returns one row per
+    spectrum. Optional isotope-impurity correction builds a correction
+    matrix from the reagent lot sheet and solves it by non-negative
+    least squares, so corrected intensities cannot become negative.</p>
+  </sec>
+  <sec id="readers-and-interoperability">
+    <title>Readers and interoperability</title>
+    <p><monospace>Reader</monospace> selects a parser from the suffix of
+    an input path. It supports Bruker timsTOF <monospace>.d</monospace>
+    directories, mzML files
+    (<xref alt="Martens et al., 2011" rid="ref-martens2011mzml" ref-type="bibr">Martens
+    et al., 2011</xref>), Thermo <monospace>.raw</monospace> files, and
+    MGF, MS2, or MSP peak lists, and every parser returns the same
+    <monospace>MsnSpectrum</monospace> type with the available
+    acquisition metadata. A spectrum can be fetched by scan number, by
+    native identifier, or by the <monospace>scannr</monospace> value in
+    a Sage
+    (<xref alt="Lazear, 2023" rid="ref-lazear2023sage" ref-type="bibr">Lazear,
+    2023</xref>) results table, which joins search results to their
+    spectra. The mzML and Bruker parsers use the companion packages
+    mzmlpy
+    (<xref alt="Garrett &amp; Yates, 2026a" rid="ref-mzmlpy" ref-type="bibr">Garrett
+    &amp; Yates, 2026a</xref>) and tdfpy
+    (<xref alt="Garrett &amp; Yates, 2026e" rid="ref-tdfpy" ref-type="bibr">Garrett
+    &amp; Yates, 2026e</xref>).</p>
+    <p>Spectrum interpretation follows standards from the HUPO
+    Proteomics Standards Initiative. Fragments are generated by the
+    companion package <monospace>peptacular</monospace>
+    (<xref alt="Garrett &amp; Yates, 2026c" rid="ref-peptacular" ref-type="bibr">Garrett
+    &amp; Yates, 2026c</xref>) from ProForma peptidoform notation
+    (<xref alt="LeDuc et al., 2022" rid="ref-leduc2022proforma" ref-type="bibr">LeDuc
+    et al., 2022</xref>), matched peaks are labelled by
+    <monospace>paftacular</monospace>
+    (<xref alt="Garrett &amp; Yates, 2026b" rid="ref-paftacular" ref-type="bibr">Garrett
+    &amp; Yates, 2026b</xref>) in the mzPAF peak annotation format
+    (<xref alt="Klein, Lam, et al., 2024" rid="ref-klein2024mzpaf" ref-type="bibr">Klein,
+    Lam, et al., 2024</xref>), and spectral libraries are read and
+    written in mzSpecLib 1.0
+    (<xref alt="Klein, Lam, et al., 2024" rid="ref-klein2024mzpaf" ref-type="bibr">Klein,
+    Lam, et al., 2024</xref>). Public spectra can be fetched by
+    Universal Spectrum Identifier
+    (<xref alt="Deutsch et al., 2021" rid="ref-deutsch2021usi" ref-type="bibr">Deutsch
+    et al., 2021</xref>), and the optional
+    <monospace>spectrl</monospace> package
+    (<xref alt="Garrett &amp; Yates, 2026d" rid="ref-spectrl" ref-type="bibr">Garrett
+    &amp; Yates, 2026d</xref>) encodes a spectrum as a URL-safe token.
+    Bidirectional adapters connect spxtacular spectra with matchms and
+    spectrum_utils objects.</p>
+  </sec>
+</sec>
+<sec id="research-impact-statement">
+  <title>Research impact statement</title>
+  <p>spxtacular provides the spectrum processing and visualization used
+  by the public
+  <ext-link ext-link-type="uri" xlink:href="https://spectra.tacular.dev/">Spectra
+  web application</ext-link>, an interactive spectrum viewer. The two
+  connect through the URL-safe tokens described above:
+  <monospace>to_spectrl_url</monospace> binds a spectrum into a link
+  that the viewer decodes in the browser, so a spectrum can be sent to a
+  colleague or cited in a manuscript without attaching a file and
+  without the data reaching a server. In ongoing unpublished work, it
+  also supports a post-translational modification motif-ratio
+  quantitation workflow for covalent protein painting data
+  (<xref alt="Son et al., 2023" rid="ref-son2023cpp" ref-type="bibr">Son
+  et al., 2023</xref>) in a study of transthyretin amyloidosis (ATTR).
+  Preliminary results from that study have been presented at ASMS 2026
+  (<xref alt="Pankow, 2026" rid="ref-pankow2026asms" ref-type="bibr">Pankow,
+  2026</xref>). spxtacular has also been demonstrated with
+  <monospace>peptacular</monospace> in an ASMS 2026 poster
+  (<xref alt="Garrett et al., 2026" rid="ref-garrett2026asms" ref-type="bibr">Garrett
+  et al., 2026</xref>).</p>
+</sec>
+<sec id="ai-usage-disclosure">
+  <title>AI usage disclosure</title>
+  <p>During the preparation of this work the authors used Anthropic
+  Claude large language models via the Claude Code interface for
+  software-development assistance, including code, tests, and
+  documentation, and for manuscript drafting and editing. The authors
+  reviewed and edited all content and take full responsibility for the
+  software and the publication.</p>
+</sec>
+<sec id="author-contributions">
+  <title>Author contributions</title>
+  <p>Patrick T. Garrett designed and implemented the library and drafted
+  the manuscript. John R. Yates III directed the project and revised the
+  manuscript.</p>
+</sec>
+<sec id="conflicts-of-interest">
+  <title>Conflicts of interest</title>
+  <p>The authors declare no competing financial interests.</p>
+</sec>
+<sec id="acknowledgements">
+  <title>Acknowledgements</title>
+  <p>We thank Claire Delahunty, Ph.D., for a careful reading of the
+  manuscript. This work was supported by the U.S. National Institutes of
+  Health (grants R01 HL165168, R01 AG077046, R01 MH100175, and R01
+  AG075862 to J.R.Y.) and by the Skaggs Graduate School of Chemical and
+  Biological Sciences at The Scripps Research Institute (P.T.G.).</p>
+</sec>
+</body>
+<back>
+<ref-list>
+  <title></title>
+  <ref id="ref-harris2020numpy">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Harris</surname><given-names>Charles R.</given-names></name>
+        <name><surname>Millman</surname><given-names>K. Jarrod</given-names></name>
+        <name><surname>Walt</surname><given-names>Stéfan J. van der</given-names></name>
+        <name><surname>Gommers</surname><given-names>Ralf</given-names></name>
+        <name><surname>Virtanen</surname><given-names>Pauli</given-names></name>
+        <name><surname>Cournapeau</surname><given-names>David</given-names></name>
+        <name><surname>Wieser</surname><given-names>Eric</given-names></name>
+        <name><surname>Taylor</surname><given-names>Julian</given-names></name>
+        <name><surname>Berg</surname><given-names>Sebastian</given-names></name>
+        <name><surname>Smith</surname><given-names>Nathaniel J.</given-names></name>
+        <name><surname>Kern</surname><given-names>Robert</given-names></name>
+        <name><surname>Picus</surname><given-names>Matti</given-names></name>
+        <name><surname>Hoyer</surname><given-names>Stephan</given-names></name>
+        <name><surname>Kerkwijk</surname><given-names>Marten H. van</given-names></name>
+        <name><surname>Brett</surname><given-names>Matthew</given-names></name>
+        <name><surname>Haldane</surname><given-names>Allan</given-names></name>
+        <name><surname>Río</surname><given-names>Jaime Fernández del</given-names></name>
+        <name><surname>Wiebe</surname><given-names>Mark</given-names></name>
+        <name><surname>Peterson</surname><given-names>Pearu</given-names></name>
+        <name><surname>Gérard-Marchant</surname><given-names>Pierre</given-names></name>
+        <name><surname>Sheppard</surname><given-names>Kevin</given-names></name>
+        <name><surname>Reddy</surname><given-names>Tyler</given-names></name>
+        <name><surname>Weckesser</surname><given-names>Warren</given-names></name>
+        <name><surname>Abbasi</surname><given-names>Hameer</given-names></name>
+        <name><surname>Gohlke</surname><given-names>Christoph</given-names></name>
+        <name><surname>Oliphant</surname><given-names>Travis E.</given-names></name>
+      </person-group>
+      <article-title>Array programming with NumPy</article-title>
+      <source>Nature</source>
+      <year iso-8601-date="2020">2020</year>
+      <volume>585</volume>
+      <issue>7825</issue>
+      <pub-id pub-id-type="doi">10.1038/s41586-020-2649-2</pub-id>
+      <fpage>357</fpage>
+      <lpage>362</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-mckinney2010pandas">
+    <element-citation publication-type="paper-conference">
+      <person-group person-group-type="author">
+        <name><surname>McKinney</surname><given-names>Wes</given-names></name>
+      </person-group>
+      <article-title>Data structures for statistical computing in Python</article-title>
+      <source>Proceedings of the 9th python in science conference</source>
+      <person-group person-group-type="editor">
+        <name><surname>Walt</surname><given-names>Stéfan van der</given-names></name>
+        <name><surname>Millman</surname><given-names>Jarrod</given-names></name>
+      </person-group>
+      <year iso-8601-date="2010">2010</year>
+      <pub-id pub-id-type="doi">10.25080/Majora-92bf1922-00a</pub-id>
+      <fpage>56</fpage>
+      <lpage>61</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-plotly2015">
+    <element-citation>
+      <person-group person-group-type="author">
+        <string-name>Plotly Technologies Inc.</string-name>
+      </person-group>
+      <article-title>Collaborative data science</article-title>
+      <publisher-name>Plotly Technologies Inc.</publisher-name>
+      <publisher-loc>Montréal, QC</publisher-loc>
+      <year iso-8601-date="2015">2015</year>
+      <uri>https://plotly.com</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-levitsky2019pyteomics">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Levitsky</surname><given-names>Lev I.</given-names></name>
+        <name><surname>Klein</surname><given-names>Joshua A.</given-names></name>
+        <name><surname>Ivanov</surname><given-names>Mark V.</given-names></name>
+        <name><surname>Gorshkov</surname><given-names>Mikhail V.</given-names></name>
+      </person-group>
+      <article-title>Pyteomics 4.0: Five years of development of a Python proteomics framework</article-title>
+      <source>Journal of Proteome Research</source>
+      <year iso-8601-date="2019">2019</year>
+      <volume>18</volume>
+      <issue>2</issue>
+      <pub-id pub-id-type="doi">10.1021/acs.jproteome.8b00717</pub-id>
+      <fpage>709</fpage>
+      <lpage>714</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-rost2014pyopenms">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Röst</surname><given-names>Hannes L.</given-names></name>
+        <name><surname>Schmitt</surname><given-names>Uwe</given-names></name>
+        <name><surname>Aebersold</surname><given-names>Ruedi</given-names></name>
+        <name><surname>Malmström</surname><given-names>Lars</given-names></name>
+      </person-group>
+      <article-title>pyOpenMS: A Python-based interface to the OpenMS mass-spectrometry algorithm library</article-title>
+      <source>Proteomics</source>
+      <year iso-8601-date="2014">2014</year>
+      <volume>14</volume>
+      <issue>1</issue>
+      <pub-id pub-id-type="doi">10.1002/pmic.201300246</pub-id>
+      <fpage>74</fpage>
+      <lpage>77</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-liu2010msdeconv">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Liu</surname><given-names>Xiaowen</given-names></name>
+        <name><surname>Inbar</surname><given-names>Yuval</given-names></name>
+        <name><surname>Dorrestein</surname><given-names>Pieter C.</given-names></name>
+        <name><surname>Wynne</surname><given-names>Colin</given-names></name>
+        <name><surname>Edwards</surname><given-names>Nathan</given-names></name>
+        <name><surname>Souda</surname><given-names>Puneet</given-names></name>
+        <name><surname>Whitelegge</surname><given-names>Julian P.</given-names></name>
+        <name><surname>Bafna</surname><given-names>Vineet</given-names></name>
+        <name><surname>Pevzner</surname><given-names>Pavel A.</given-names></name>
+      </person-group>
+      <article-title>Deconvolution and database search of complex tandem mass spectra of intact proteins: A combinatorial approach</article-title>
+      <source>Molecular &amp; Cellular Proteomics</source>
+      <year iso-8601-date="2010">2010</year>
+      <volume>9</volume>
+      <issue>12</issue>
+      <pub-id pub-id-type="doi">10.1074/mcp.M110.002766</pub-id>
+      <fpage>2772</fpage>
+      <lpage>2782</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-horn2000thrash">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Horn</surname><given-names>David M.</given-names></name>
+        <name><surname>Zubarev</surname><given-names>Roman A.</given-names></name>
+        <name><surname>McLafferty</surname><given-names>Fred W.</given-names></name>
+      </person-group>
+      <article-title>Automated reduction and interpretation of high resolution electrospray mass spectra of large molecules</article-title>
+      <source>Journal of the American Society for Mass Spectrometry</source>
+      <year iso-8601-date="2000">2000</year>
+      <volume>11</volume>
+      <issue>4</issue>
+      <pub-id pub-id-type="doi">10.1016/S1044-0305(99)00157-9</pub-id>
+      <fpage>320</fpage>
+      <lpage>332</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-dittwald2014brain">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Dittwald</surname><given-names>Piotr</given-names></name>
+        <name><surname>Valkenborg</surname><given-names>Dirk</given-names></name>
+      </person-group>
+      <article-title>BRAIN 2.0: Time and memory complexity improvements in the algorithm for calculating the isotope distribution</article-title>
+      <source>Journal of the American Society for Mass Spectrometry</source>
+      <year iso-8601-date="2014">2014</year>
+      <volume>25</volume>
+      <issue>4</issue>
+      <pub-id pub-id-type="doi">10.1007/s13361-013-0796-5</pub-id>
+      <fpage>588</fpage>
+      <lpage>594</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-martens2011mzml">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Martens</surname><given-names>Lennart</given-names></name>
+        <name><surname>Chambers</surname><given-names>Matthew</given-names></name>
+        <name><surname>Sturm</surname><given-names>Marc</given-names></name>
+        <name><surname>Kessner</surname><given-names>Darren</given-names></name>
+        <name><surname>Levander</surname><given-names>Fredrik</given-names></name>
+        <name><surname>Shofstahl</surname><given-names>Jim</given-names></name>
+        <name><surname>Tang</surname><given-names>Wilfred H.</given-names></name>
+        <name><surname>Römpp</surname><given-names>Andreas</given-names></name>
+        <name><surname>Neumann</surname><given-names>Steffen</given-names></name>
+        <name><surname>Pizarro</surname><given-names>Angel D.</given-names></name>
+        <name><surname>Montecchi-Palazzi</surname><given-names>Luisa</given-names></name>
+        <name><surname>Tasman</surname><given-names>Natalie</given-names></name>
+        <name><surname>Coleman</surname><given-names>Mike</given-names></name>
+        <name><surname>Reisinger</surname><given-names>Florian</given-names></name>
+        <name><surname>Souda</surname><given-names>Puneet</given-names></name>
+        <name><surname>Hermjakob</surname><given-names>Henning</given-names></name>
+        <name><surname>Binz</surname><given-names>Pierre-Alain</given-names></name>
+        <name><surname>Deutsch</surname><given-names>Eric W.</given-names></name>
+      </person-group>
+      <article-title>mzML: A community standard for mass spectrometry data</article-title>
+      <source>Molecular &amp; Cellular Proteomics</source>
+      <year iso-8601-date="2011">2011</year>
+      <volume>10</volume>
+      <issue>1</issue>
+      <pub-id pub-id-type="doi">10.1074/mcp.R110.000133</pub-id>
+      <fpage>R110.000133</fpage>
+      <lpage></lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-leduc2022proforma">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>LeDuc</surname><given-names>Richard D.</given-names></name>
+        <name><surname>Deutsch</surname><given-names>Eric W.</given-names></name>
+        <name><surname>Binz</surname><given-names>Pierre-Alain</given-names></name>
+        <name><surname>Fellers</surname><given-names>Ryan T.</given-names></name>
+        <name><surname>Cesnik</surname><given-names>Anthony J.</given-names></name>
+        <name><surname>Klein</surname><given-names>Joshua A.</given-names></name>
+        <name><surname>Van Den Bossche</surname><given-names>Tim</given-names></name>
+        <name><surname>Gabriels</surname><given-names>Ralf</given-names></name>
+        <name><surname>Yalavarthi</surname><given-names>Arshika</given-names></name>
+        <name><surname>Perez-Riverol</surname><given-names>Yasset</given-names></name>
+        <name><surname>Carver</surname><given-names>Jeremy</given-names></name>
+        <name><surname>Bittremieux</surname><given-names>Wout</given-names></name>
+        <name><surname>Kawano</surname><given-names>Shin</given-names></name>
+        <name><surname>Pullman</surname><given-names>Benjamin</given-names></name>
+        <name><surname>Bandeira</surname><given-names>Nuno</given-names></name>
+        <name><surname>Kelleher</surname><given-names>Neil L.</given-names></name>
+        <name><surname>Thomas</surname><given-names>Paul M.</given-names></name>
+        <name><surname>Vizcaíno</surname><given-names>Juan Antonio</given-names></name>
+      </person-group>
+      <article-title>Proteomics standards initiative’s ProForma 2.0: Unifying the encoding of proteoforms and peptidoforms</article-title>
+      <source>Journal of Proteome Research</source>
+      <year iso-8601-date="2022">2022</year>
+      <volume>21</volume>
+      <issue>4</issue>
+      <pub-id pub-id-type="doi">10.1021/acs.jproteome.1c00771</pub-id>
+      <fpage>1189</fpage>
+      <lpage>1195</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-klein2024mzpaf">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Klein</surname><given-names>Joshua</given-names></name>
+        <name><surname>Lam</surname><given-names>Henry</given-names></name>
+        <name><surname>Mak</surname><given-names>Tytus D.</given-names></name>
+        <name><surname>Bittremieux</surname><given-names>Wout</given-names></name>
+        <name><surname>Perez-Riverol</surname><given-names>Yasset</given-names></name>
+        <name><surname>Gabriels</surname><given-names>Ralf</given-names></name>
+        <name><surname>Shofstahl</surname><given-names>Jim</given-names></name>
+        <name><surname>Hecht</surname><given-names>Helge</given-names></name>
+        <name><surname>Binz</surname><given-names>Pierre-Alain</given-names></name>
+        <name><surname>Kawano</surname><given-names>Shin</given-names></name>
+        <name><surname>Van Den Bossche</surname><given-names>Tim</given-names></name>
+        <name><surname>Carver</surname><given-names>Jeremy</given-names></name>
+        <name><surname>Neely</surname><given-names>Benjamin A.</given-names></name>
+        <name><surname>Mendoza</surname><given-names>Luis</given-names></name>
+        <name><surname>Suomi</surname><given-names>Tomi</given-names></name>
+        <name><surname>Claeys</surname><given-names>Tine</given-names></name>
+        <name><surname>Payne</surname><given-names>Thomas</given-names></name>
+        <name><surname>Schulte</surname><given-names>Douwe</given-names></name>
+        <name><surname>Sun</surname><given-names>Zhi</given-names></name>
+        <name><surname>Hoffmann</surname><given-names>Nils</given-names></name>
+        <name><surname>Zhu</surname><given-names>Yunping</given-names></name>
+        <name><surname>Neumann</surname><given-names>Steffen</given-names></name>
+        <name><surname>Jones</surname><given-names>Andrew R.</given-names></name>
+        <name><surname>Bandeira</surname><given-names>Nuno</given-names></name>
+        <name><surname>Vizcaíno</surname><given-names>Juan Antonio</given-names></name>
+        <name><surname>Deutsch</surname><given-names>Eric W.</given-names></name>
+      </person-group>
+      <article-title>The proteomics standards initiative standardized formats for spectral libraries and fragment ion peak annotations: mzSpecLib and mzPAF</article-title>
+      <source>Analytical Chemistry</source>
+      <year iso-8601-date="2024">2024</year>
+      <volume>96</volume>
+      <issue>46</issue>
+      <pub-id pub-id-type="doi">10.1021/acs.analchem.4c04091</pub-id>
+      <fpage>18491</fpage>
+      <lpage>18501</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-son2023cpp">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Son</surname><given-names>Ahrum</given-names></name>
+        <name><surname>Pankow</surname><given-names>Sandra</given-names></name>
+        <name><surname>Bamberger</surname><given-names>Tom Casimir</given-names></name>
+        <name><surname>Yates</surname><given-names>John R.</given-names><suffix>III</suffix></name>
+      </person-group>
+      <article-title>Quantitative structural proteomics in living cells by covalent protein painting</article-title>
+      <source>Methods in Enzymology</source>
+      <year iso-8601-date="2023">2023</year>
+      <volume>679</volume>
+      <pub-id pub-id-type="doi">10.1016/bs.mie.2022.08.046</pub-id>
+      <fpage>33</fpage>
+      <lpage>63</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-craig2004tandem">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Craig</surname><given-names>Robertson</given-names></name>
+        <name><surname>Beavis</surname><given-names>Ronald C.</given-names></name>
+      </person-group>
+      <article-title>TANDEM: Matching proteins with tandem mass spectra</article-title>
+      <source>Bioinformatics</source>
+      <year iso-8601-date="2004">2004</year>
+      <volume>20</volume>
+      <issue>9</issue>
+      <pub-id pub-id-type="doi">10.1093/bioinformatics/bth092</pub-id>
+      <fpage>1466</fpage>
+      <lpage>1467</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-toprak2014spectralangle">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Toprak</surname><given-names>Umut H.</given-names></name>
+        <name><surname>Gillet</surname><given-names>Ludovic C.</given-names></name>
+        <name><surname>Maiolica</surname><given-names>Alessio</given-names></name>
+        <name><surname>Navarro</surname><given-names>Pedro</given-names></name>
+        <name><surname>Leitner</surname><given-names>Alexander</given-names></name>
+        <name><surname>Aebersold</surname><given-names>Ruedi</given-names></name>
+      </person-group>
+      <article-title>Conserved peptide fragmentation as a benchmarking tool for mass spectrometers and a discriminating feature for targeted proteomics</article-title>
+      <source>Molecular &amp; Cellular Proteomics</source>
+      <year iso-8601-date="2014">2014</year>
+      <volume>13</volume>
+      <issue>8</issue>
+      <pub-id pub-id-type="doi">10.1074/mcp.O113.036475</pub-id>
+      <fpage>2056</fpage>
+      <lpage>2071</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-huber2020matchms">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Huber</surname><given-names>Florian</given-names></name>
+        <name><surname>Verhoeven</surname><given-names>Stefan</given-names></name>
+        <name><surname>Meijer</surname><given-names>Christiaan</given-names></name>
+        <name><surname>Spreeuw</surname><given-names>Hanno</given-names></name>
+        <name><surname>Castañeda Castro</surname><given-names>Efraín Manuel</given-names></name>
+        <name><surname>Rogers</surname><given-names>Simon</given-names></name>
+        <name><surname>El Abdelkareem</surname><given-names>Adnan</given-names></name>
+        <name><surname>Draper</surname><given-names>Jeff</given-names></name>
+        <name><surname>Hooft</surname><given-names>Justin J. J. van der</given-names></name>
+      </person-group>
+      <article-title>Matchms: Processing and similarity evaluation of mass spectrometry data</article-title>
+      <source>Journal of Open Source Software</source>
+      <year iso-8601-date="2020">2020</year>
+      <volume>5</volume>
+      <issue>52</issue>
+      <pub-id pub-id-type="doi">10.21105/joss.02411</pub-id>
+      <fpage>2411</fpage>
+      <lpage></lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-bittremieux2023spectrumutils">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Bittremieux</surname><given-names>Wout</given-names></name>
+        <name><surname>Levitsky</surname><given-names>Lev</given-names></name>
+        <name><surname>Pilz</surname><given-names>Matteo</given-names></name>
+        <name><surname>Sachsenberg</surname><given-names>Timo</given-names></name>
+        <name><surname>Huber</surname><given-names>Florian</given-names></name>
+        <name><surname>Wang</surname><given-names>Mingxun</given-names></name>
+        <name><surname>Dorrestein</surname><given-names>Pieter C.</given-names></name>
+      </person-group>
+      <article-title>Unified and standardized mass spectrometry data processing in Python using spectrum_utils</article-title>
+      <source>Journal of Proteome Research</source>
+      <year iso-8601-date="2023">2023</year>
+      <volume>22</volume>
+      <issue>2</issue>
+      <pub-id pub-id-type="doi">10.1021/acs.jproteome.2c00632</pub-id>
+      <fpage>625</fpage>
+      <lpage>631</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-msdeisotope">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <name><surname>Klein</surname><given-names>Joshua</given-names></name>
+        <string-name>heckendorfc</string-name>
+        <name><surname>Lukauskas</surname><given-names>Saulius</given-names></name>
+        <string-name>armonyG</string-name>
+        <string-name>mstim</string-name>
+      </person-group>
+      <article-title>ms_deisotope: A library for deisotoping and charge state deconvolution of mass spectra</article-title>
+      <publisher-name>Zenodo</publisher-name>
+      <year iso-8601-date="2024">2024</year>
+      <uri>https://doi.org/10.5281/zenodo.11188667</uri>
+      <pub-id pub-id-type="doi">10.5281/zenodo.11188667</pub-id>
+    </element-citation>
+  </ref>
+  <ref id="ref-deutsch2021usi">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Deutsch</surname><given-names>Eric W.</given-names></name>
+        <name><surname>Perez-Riverol</surname><given-names>Yasset</given-names></name>
+        <name><surname>Carver</surname><given-names>Jeremy</given-names></name>
+        <name><surname>Kawano</surname><given-names>Shin</given-names></name>
+        <name><surname>Mendoza</surname><given-names>Luis</given-names></name>
+        <name><surname>Van Den Bossche</surname><given-names>Tim</given-names></name>
+        <name><surname>Gabriels</surname><given-names>Ralf</given-names></name>
+        <name><surname>Binz</surname><given-names>Pierre-Alain</given-names></name>
+        <name><surname>Pullman</surname><given-names>Benjamin</given-names></name>
+        <name><surname>Sun</surname><given-names>Zhi</given-names></name>
+        <name><surname>Shofstahl</surname><given-names>Jim</given-names></name>
+        <name><surname>Bittremieux</surname><given-names>Wout</given-names></name>
+        <name><surname>Mak</surname><given-names>Tytus D.</given-names></name>
+        <name><surname>Klein</surname><given-names>Joshua</given-names></name>
+        <name><surname>Zhu</surname><given-names>Yunping</given-names></name>
+        <name><surname>Lam</surname><given-names>Henry</given-names></name>
+        <name><surname>Vizcaíno</surname><given-names>Juan Antonio</given-names></name>
+        <name><surname>Bandeira</surname><given-names>Nuno</given-names></name>
+      </person-group>
+      <article-title>Universal Spectrum Identifier for mass spectra</article-title>
+      <source>Nature Methods</source>
+      <year iso-8601-date="2021">2021</year>
+      <volume>18</volume>
+      <issue>7</issue>
+      <pub-id pub-id-type="doi">10.1038/s41592-021-01184-6</pub-id>
+      <fpage>768</fpage>
+      <lpage>770</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-tacular">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <name><surname>Garrett</surname><given-names>Patrick T.</given-names></name>
+      </person-group>
+      <article-title>tacular: Proteomics ontology and reference-data lookups in Python</article-title>
+      <publisher-name>Zenodo</publisher-name>
+      <year iso-8601-date="2026">2026</year>
+      <uri>https://doi.org/10.5281/zenodo.18475556</uri>
+      <pub-id pub-id-type="doi">10.5281/zenodo.18475556</pub-id>
+    </element-citation>
+  </ref>
+  <ref id="ref-peptacular">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <name><surname>Garrett</surname><given-names>Patrick T.</given-names></name>
+        <name><surname>Yates</surname><given-names>John R.</given-names><suffix>III</suffix></name>
+      </person-group>
+      <article-title>Peptacular: A Python package for amino acid sequence analysis with ProForma 2.1</article-title>
+      <publisher-name>Zenodo</publisher-name>
+      <year iso-8601-date="2026">2026</year>
+      <uri>https://doi.org/10.5281/zenodo.15054278</uri>
+      <pub-id pub-id-type="doi">10.5281/zenodo.15054278</pub-id>
+    </element-citation>
+  </ref>
+  <ref id="ref-mzmlpy">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <name><surname>Garrett</surname><given-names>Patrick T.</given-names></name>
+        <name><surname>Yates</surname><given-names>John R.</given-names><suffix>III</suffix></name>
+      </person-group>
+      <article-title>mzmlpy: Type-safe, lazy mzML reading in Python</article-title>
+      <publisher-name>Zenodo</publisher-name>
+      <year iso-8601-date="2026">2026</year>
+      <uri>https://doi.org/10.5281/zenodo.21960079</uri>
+      <pub-id pub-id-type="doi">10.5281/zenodo.21960079</pub-id>
+    </element-citation>
+  </ref>
+  <ref id="ref-tdfpy">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <name><surname>Garrett</surname><given-names>Patrick T.</given-names></name>
+        <name><surname>Yates</surname><given-names>John R.</given-names><suffix>III</suffix></name>
+      </person-group>
+      <article-title>tdfpy: A Python package for parsing and centroiding Bruker timsTOF mass spectrometry data</article-title>
+      <publisher-name>Zenodo</publisher-name>
+      <year iso-8601-date="2026">2026</year>
+      <uri>https://doi.org/10.5281/zenodo.19100532</uri>
+      <pub-id pub-id-type="doi">10.5281/zenodo.19100532</pub-id>
+    </element-citation>
+  </ref>
+  <ref id="ref-paftacular">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <name><surname>Garrett</surname><given-names>Patrick T.</given-names></name>
+        <name><surname>Yates</surname><given-names>John R.</given-names><suffix>III</suffix></name>
+      </person-group>
+      <article-title>paftacular: Parsing and serializing mzPAF peak annotations</article-title>
+      <publisher-name>Zenodo</publisher-name>
+      <year iso-8601-date="2026">2026</year>
+      <uri>https://doi.org/10.5281/zenodo.19076277</uri>
+      <pub-id pub-id-type="doi">10.5281/zenodo.19076277</pub-id>
+    </element-citation>
+  </ref>
+  <ref id="ref-spectrl">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <name><surname>Garrett</surname><given-names>Patrick T.</given-names></name>
+        <name><surname>Yates</surname><given-names>John R.</given-names><suffix>III</suffix></name>
+      </person-group>
+      <article-title>spectrl: URL-safe interchange for mass spectra</article-title>
+      <publisher-name>Zenodo</publisher-name>
+      <year iso-8601-date="2026">2026</year>
+      <uri>https://doi.org/10.5281/zenodo.21960544</uri>
+      <pub-id pub-id-type="doi">10.5281/zenodo.21960544</pub-id>
+    </element-citation>
+  </ref>
+  <ref id="ref-pankow2026asms">
+    <element-citation>
+      <person-group person-group-type="author">
+        <name><surname>Pankow</surname><given-names>Sandra</given-names></name>
+      </person-group>
+      <article-title>Clinical research: Transforming biomarker analysis with the Stellar MS</article-title>
+      <publisher-name>Clinical Research Breakfast Workshop at the 74th ASMS Conference on Mass Spectrometry and Allied Topics</publisher-name>
+      <publisher-loc>San Diego, California</publisher-loc>
+      <year iso-8601-date="2026">2026</year>
+      <uri>https://documents.thermofisher.com/TFS-Assets/CMD/brochures/bk-004503-lsms-asms-2026-events-bk004503-na-en.pdf</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-garrett2026asms">
+    <element-citation>
+      <person-group person-group-type="author">
+        <name><surname>Garrett</surname><given-names>Patrick T.</given-names></name>
+        <name><surname>Jung</surname><given-names>Titus</given-names></name>
+        <name><surname>Yates</surname><given-names>John R.</given-names><suffix>III</suffix></name>
+      </person-group>
+      <article-title>Peptacular: A ProForma 2.1 compliant Python package for amino acid sequence analysis</article-title>
+      <publisher-name>Poster WP 468 presented at the 74th ASMS Conference on Mass Spectrometry and Allied Topics</publisher-name>
+      <publisher-loc>San Diego, California</publisher-loc>
+      <year iso-8601-date="2026">2026</year>
+      <uri>https://asms.org/docs/default-source/conference/74th-asms-final-program_as-of-may-8-2026.pdf</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-hunter2007matplotlib">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Hunter</surname><given-names>John D.</given-names></name>
+      </person-group>
+      <article-title>Matplotlib: A 2D graphics environment</article-title>
+      <source>Computing in Science &amp; Engineering</source>
+      <year iso-8601-date="2007">2007</year>
+      <volume>9</volume>
+      <issue>3</issue>
+      <pub-id pub-id-type="doi">10.1109/MCSE.2007.55</pub-id>
+      <fpage>90</fpage>
+      <lpage>95</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-thompson2003tmt">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Thompson</surname><given-names>Andrew</given-names></name>
+        <name><surname>Schäfer</surname><given-names>Jürgen</given-names></name>
+        <name><surname>Kuhn</surname><given-names>Karsten</given-names></name>
+        <name><surname>Kienle</surname><given-names>Stefan</given-names></name>
+        <name><surname>Schwarz</surname><given-names>Josef</given-names></name>
+        <name><surname>Schmidt</surname><given-names>Günter</given-names></name>
+        <name><surname>Neumann</surname><given-names>Thomas</given-names></name>
+        <name><surname>Hamon</surname><given-names>Christian</given-names></name>
+      </person-group>
+      <article-title>Tandem mass tags: A novel quantification strategy for comparative analysis of complex protein mixtures by MS/MS</article-title>
+      <source>Analytical Chemistry</source>
+      <year iso-8601-date="2003">2003</year>
+      <volume>75</volume>
+      <issue>8</issue>
+      <pub-id pub-id-type="doi">10.1021/ac0262560</pub-id>
+      <fpage>1895</fpage>
+      <lpage>1904</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-ross2004itraq">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Ross</surname><given-names>Philip L.</given-names></name>
+        <name><surname>Huang</surname><given-names>Yulin N.</given-names></name>
+        <name><surname>Marchese</surname><given-names>Jason N.</given-names></name>
+        <name><surname>Williamson</surname><given-names>Brian</given-names></name>
+        <name><surname>Parker</surname><given-names>Kenneth</given-names></name>
+        <name><surname>Hattan</surname><given-names>Stephen</given-names></name>
+        <name><surname>Khainovski</surname><given-names>Nikita</given-names></name>
+        <name><surname>Pillai</surname><given-names>Sasi</given-names></name>
+        <name><surname>Dey</surname><given-names>Subhakar</given-names></name>
+        <name><surname>Daniels</surname><given-names>Scott</given-names></name>
+        <name><surname>Purkayastha</surname><given-names>Subhasish</given-names></name>
+        <name><surname>Juhasz</surname><given-names>Peter</given-names></name>
+        <name><surname>Martin</surname><given-names>Stephen</given-names></name>
+        <name><surname>Bartlet-Jones</surname><given-names>Michael</given-names></name>
+        <name><surname>He</surname><given-names>Feng</given-names></name>
+        <name><surname>Jacobson</surname><given-names>Allan</given-names></name>
+        <name><surname>Pappin</surname><given-names>Darryl J.</given-names></name>
+      </person-group>
+      <article-title>Multiplexed protein quantitation in saccharomyces cerevisiae using amine-reactive isobaric tagging reagents</article-title>
+      <source>Molecular &amp; Cellular Proteomics</source>
+      <year iso-8601-date="2004">2004</year>
+      <volume>3</volume>
+      <issue>12</issue>
+      <pub-id pub-id-type="doi">10.1074/mcp.M400129-MCP200</pub-id>
+      <fpage>1154</fpage>
+      <lpage>1169</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-lazear2023sage">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Lazear</surname><given-names>Michael R.</given-names></name>
+      </person-group>
+      <article-title>Sage: An open-source tool for fast proteomics searching and quantification at scale</article-title>
+      <source>Journal of Proteome Research</source>
+      <year iso-8601-date="2023">2023</year>
+      <volume>22</volume>
+      <issue>11</issue>
+      <pub-id pub-id-type="doi">10.1021/acs.jproteome.3c00486</pub-id>
+      <fpage>3652</fpage>
+      <lpage>3659</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-li2021entropy">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Li</surname><given-names>Yuanyue</given-names></name>
+        <name><surname>Kind</surname><given-names>Tobias</given-names></name>
+        <name><surname>Folz</surname><given-names>Jacob</given-names></name>
+        <name><surname>Vaniya</surname><given-names>Arpana</given-names></name>
+        <name><surname>Mehta</surname><given-names>Sajjan Singh</given-names></name>
+        <name><surname>Fiehn</surname><given-names>Oliver</given-names></name>
+      </person-group>
+      <article-title>Spectral entropy outperforms MS/MS dot product similarity for small-molecule compound identification</article-title>
+      <source>Nature Methods</source>
+      <year iso-8601-date="2021">2021</year>
+      <volume>18</volume>
+      <issue>12</issue>
+      <pub-id pub-id-type="doi">10.1038/s41592-021-01331-z</pub-id>
+      <fpage>1524</fpage>
+      <lpage>1531</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-watrous2012networking">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Watrous</surname><given-names>Jeramie</given-names></name>
+        <name><surname>Roach</surname><given-names>Patrick</given-names></name>
+        <name><surname>Alexandrov</surname><given-names>Theodore</given-names></name>
+        <name><surname>Heath</surname><given-names>Brandi S.</given-names></name>
+        <name><surname>Yang</surname><given-names>Jane Y.</given-names></name>
+        <name><surname>Kersten</surname><given-names>Roland D.</given-names></name>
+        <name><surname>Voort</surname><given-names>Menno van der</given-names></name>
+        <name><surname>Pogliano</surname><given-names>Kit</given-names></name>
+        <name><surname>Gross</surname><given-names>Harald</given-names></name>
+        <name><surname>Raaijmakers</surname><given-names>Jos M.</given-names></name>
+        <name><surname>Moore</surname><given-names>Bradley S.</given-names></name>
+        <name><surname>Laskin</surname><given-names>Julia</given-names></name>
+        <name><surname>Bandeira</surname><given-names>Nuno</given-names></name>
+        <name><surname>Dorrestein</surname><given-names>Pieter C.</given-names></name>
+      </person-group>
+      <article-title>Mass spectral molecular networking of living microbial colonies</article-title>
+      <source>Proceedings of the National Academy of Sciences</source>
+      <year iso-8601-date="2012">2012</year>
+      <volume>109</volume>
+      <issue>26</issue>
+      <pub-id pub-id-type="doi">10.1073/pnas.1203689109</pub-id>
+    </element-citation>
+  </ref>
+</ref-list>
+</back>
+</article>
