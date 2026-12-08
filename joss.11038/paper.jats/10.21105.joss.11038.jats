@@ -1,0 +1,577 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!DOCTYPE article PUBLIC "-//NLM//DTD JATS (Z39.96) Journal Publishing DTD v1.2 20190208//EN"
+                  "JATS-publishing1.dtd">
+<article xmlns:mml="http://www.w3.org/1998/Math/MathML" xmlns:xlink="http://www.w3.org/1999/xlink" dtd-version="1.2" article-type="other">
+<front>
+<journal-meta>
+<journal-id></journal-id>
+<journal-title-group>
+<journal-title>Journal of Open Source Software</journal-title>
+<abbrev-journal-title>JOSS</abbrev-journal-title>
+</journal-title-group>
+<issn publication-format="electronic">2475-9066</issn>
+<publisher>
+<publisher-name>Open Journals</publisher-name>
+</publisher>
+</journal-meta>
+<article-meta>
+<article-id pub-id-type="publisher-id">11038</article-id>
+<article-id pub-id-type="doi">10.21105/joss.11038</article-id>
+<title-group>
+<article-title>WattAMeter: A Python Toolkit for Time-Series CPU and GPU
+Power Monitoring in HPC</article-title>
+</title-group>
+<contrib-group>
+<contrib contrib-type="author">
+<contrib-id contrib-id-type="orcid">https://orcid.org/0000-0002-6593-0503</contrib-id>
+<name>
+<surname>da Silva Pereira</surname>
+<given-names>Weslley</given-names>
+</name>
+<xref ref-type="aff" rid="aff-1"/>
+</contrib>
+<contrib contrib-type="author">
+<contrib-id contrib-id-type="orcid">https://orcid.org/0000-0003-0078-6560</contrib-id>
+<name>
+<surname>Clark</surname>
+<given-names>Struan</given-names>
+</name>
+<xref ref-type="aff" rid="aff-1"/>
+</contrib>
+<aff id="aff-1">
+<institution-wrap>
+<institution>National Laboratory of the Rockies, United
+States</institution>
+</institution-wrap>
+</aff>
+</contrib-group>
+<pub-date date-type="pub" publication-format="electronic" iso-8601-date="2026-09-18">
+<day>18</day>
+<month>9</month>
+<year>2026</year>
+</pub-date>
+<volume>11</volume>
+<issue>128</issue>
+<fpage>11038</fpage>
+<permissions>
+<copyright-statement>Authors of papers retain copyright and release the
+work under a Creative Commons Attribution 4.0 International License (CC
+BY 4.0)</copyright-statement>
+<copyright-year>2026</copyright-year>
+<copyright-holder>The article authors</copyright-holder>
+<license license-type="open-access" xlink:href="https://creativecommons.org/licenses/by/4.0/">
+<license-p>Authors of papers retain copyright and release the work under
+a Creative Commons Attribution 4.0 International License (CC BY
+4.0)</license-p>
+</license>
+</permissions>
+<kwd-group kwd-group-type="author">
+<kwd>Python</kwd>
+<kwd>energy monitoring</kwd>
+<kwd>power measurement</kwd>
+<kwd>HPC</kwd>
+<kwd>GPU</kwd>
+<kwd>CPU</kwd>
+</kwd-group>
+</article-meta>
+</front>
+<body>
+<sec id="summary">
+  <title>Summary</title>
+  <p>WattAMeter is an open-source Python toolkit for CPU and GPU power
+  telemetry which provides synchronized time-series data during
+  computational workloads
+  (<xref alt="da Silva Pereira &amp; Clark, 2026" rid="ref-wattameter_software" ref-type="bibr">da
+  Silva Pereira &amp; Clark, 2026</xref>). It targets users who need
+  consistent measurement workflows in scientific and engineering
+  environments without building custom instrumentation pipelines for
+  each project.</p>
+  <p>The software provides both a Python API and a command-line
+  interface (CLI). At runtime, it periodically samples metrics from
+  Linux CPU powercap/RAPL interfaces and NVIDIA GPUs through NVML, then
+  records structured logs for downstream analysis
+  (<xref alt="Linux Kernel Developers, 2026" rid="ref-linuxpowercap" ref-type="bibr">Linux
+  Kernel Developers, 2026</xref>;
+  <xref alt="NVIDIA Corporation, 2026" rid="ref-nvidia_nvml" ref-type="bibr">NVIDIA
+  Corporation, 2026</xref>). Optional MQTT publishing enables live
+  integration with dashboards and external monitoring services while
+  retaining local file output as the default persistent record
+  (<xref alt="Standard, 2019" rid="ref-mqtt" ref-type="bibr">Standard,
+  2019</xref>;
+  <xref alt="WattAMeter Developers, 2026" rid="ref-wattameter_mqtt_docs" ref-type="bibr">WattAMeter
+  Developers, 2026</xref>).</p>
+  <p>WattAMeter is designed for high-performance computing (HPC)
+  workflows where jobs run under schedulers, may span multiple nodes,
+  and require measurement methods that are lightweight, portable, and
+  non-intrusive. In addition to standalone package usage, WattAMeter is
+  deployed as a loadable module in the National Laboratory of the
+  Rockies’ (NLR) HPC environment, where users can start and stop
+  tracking sessions inside Slurm jobs with documented operational
+  guidance
+  (<xref alt="National Laboratory of the Rockies, 2026" rid="ref-nlr_wattameter_module" ref-type="bibr">National
+  Laboratory of the Rockies, 2026</xref>).</p>
+</sec>
+<sec id="statement-of-need">
+  <title>Statement of need</title>
+  <p>Energy and power are now central evaluation dimensions in
+  computational research, especially in HPC systems where short-lived
+  fluctuations can matter as much as totals. Users increasingly need
+  time-resolved answers to questions such as when power or temperature
+  spikes occur and how to mitigate them before they stress equipment,
+  whether short transients correlate with instability or throttling, and
+  whether power profile history can be used to forecast near-term demand
+  for scheduler- or runtime-level decisions. Many existing tools focus
+  on aggregate reporting, while researchers and operators still face
+  practical gaps when they need scheduler-aware time-series telemetry
+  that can be embedded directly into experiments and operations
+  workflows.</p>
+  <p>WattAMeter addresses this need by combining heterogeneous hardware
+  telemetry into one Python-native interface and one CLI workflow. It
+  supports periodic collection of CPU and GPU metrics in a common
+  time-series format and can be launched as part of an experiment script
+  or from Slurm job scripts. This lowers friction for users who need to
+  run repeated measurements across different machines and software
+  versions.</p>
+  <p>The package emphasizes repeatability and operational
+  simplicity:</p>
+  <list list-type="bullet">
+    <list-item>
+      <p>unbiased sampling intervals,</p>
+    </list-item>
+    <list-item>
+      <p>configurable write frequency while guaranteeing a final write
+      on shutdown,</p>
+    </list-item>
+    <list-item>
+      <p>parity between Python API and CLI,</p>
+    </list-item>
+    <list-item>
+      <p>optional real-time publication over MQTT, and</p>
+    </list-item>
+    <list-item>
+      <p>shell utilities that integrate with Slurm jobs.</p>
+    </list-item>
+  </list>
+  <p>The resulting workflow reduces the overhead for experiment
+  instrumentation and supports comparative studies across nodes, job
+  configurations, and application versions.</p>
+</sec>
+<sec id="state-of-the-field">
+  <title>State of the field</title>
+  <p>The ecosystem includes mature components for device telemetry and
+  energy accounting. NVIDIA tooling and NVML bindings expose GPU
+  counters
+  (<xref alt="NVIDIA Corporation, 2026" rid="ref-nvidia_nvml" ref-type="bibr">NVIDIA
+  Corporation, 2026</xref>), and Linux powercap/RAPL interfaces expose
+  CPU-domain energy counters
+  (<xref alt="Linux Kernel Developers, 2026" rid="ref-linuxpowercap" ref-type="bibr">Linux
+  Kernel Developers, 2026</xref>). At the tooling level, Scaphandre
+  provides host-level energy metrology with exporter integrations for
+  time-series monitoring stacks
+  (<xref alt="hubblo-org contributors, 2026" rid="ref-scaphandre" ref-type="bibr">hubblo-org
+  contributors, 2026</xref>), Kepler provides Kubernetes-oriented power
+  telemetry and attribution at node/pod/container scopes
+  (<xref alt="sustainable-computing-io contributors, 2026" rid="ref-kepler" ref-type="bibr">sustainable-computing-io
+  contributors, 2026</xref>), and Zeus provides energy monitoring for
+  deep-learning workloads with support for measurement and optimization
+  workflows
+  (<xref alt="You et al., 2023" rid="ref-zeus" ref-type="bibr">You et
+  al., 2023</xref>). CodeCarbon remains a widely used reference for
+  process-level energy and carbon accounting
+  (<xref alt="Courty et al., 2024" rid="ref-codecarbon" ref-type="bibr">Courty
+  et al., 2024</xref>). pyJoules is another well-designed Python
+  energy-measurement library, particularly strong for process/function
+  or code-region instrumentation workflows
+  (<xref alt="Belgaid et al., 2019" rid="ref-pyjoules" ref-type="bibr">Belgaid
+  et al., 2019</xref>).</p>
+  <p>Compared with this landscape, WattAMeter is explicitly
+  Python-native for both in-code instrumentation and CLI operation, and
+  it is designed around scheduler-managed HPC usage, including
+  multi-node Slurm workflows. Published documentation for the tools
+  cited above generally emphasizes exporters, dashboards, carbon
+  accounting, or container orchestration rather than multi-node Slurm
+  orchestration. Thus, WattAMeter is complementary to these tools: it
+  focuses on synchronized CPU+GPU time-series telemetry in
+  scheduler-managed HPC workflows, from which aggregate metrics such as
+  total energy can be inferred by integration.</p>
+  <p>In terms of extensibility, Scaphandre and Kepler emphasize
+  integration through observability/export pipelines and deployment
+  patterns, while Zeus emphasizes programmable ML-energy measurement and
+  optimization workflows. CodeCarbon provides strong extensibility for
+  outputs and integrations (for example, custom output handlers and
+  multiple built-in sinks), while hardware-tracker extension is more
+  tightly coupled to its internal emissions and resource-tracking stack.
+  pyJoules exposes clear device and handler abstractions, but its common
+  usage remains centered on function- or scope-level traces. WattAMeter
+  prioritizes backend extensibility through reader abstractions,
+  allowing new hardware backends without changing the user-facing
+  tracking interface in Python scripts or Slurm wrappers.</p>
+  <p>The WattAMeter contribution is a workflow-oriented collection layer
+  that unifies CPU and GPU telemetry in one configuration model, with
+  emphasis on scheduler-managed HPC operation. Compared with assembling
+  custom scripts around individual low-level interfaces, WattAMeter
+  provides:</p>
+  <list list-type="bullet">
+    <list-item>
+      <p>a unified entry point for multi-metric tracking,</p>
+    </list-item>
+    <list-item>
+      <p>Python-native in-code instrumentation,</p>
+    </list-item>
+    <list-item>
+      <p>direct Slurm integration through
+      <monospace>start_wattameter</monospace> and
+      <monospace>stop_wattameter</monospace> CLI utilities,</p>
+    </list-item>
+    <list-item>
+      <p>multi-node session orchestration for repeated start/stop
+      tracking within job allocations,</p>
+    </list-item>
+    <list-item>
+      <p>file outputs for direct ingestion in analysis workflows,
+      and</p>
+    </list-item>
+    <list-item>
+      <p>optional MQTT streaming for live monitoring and integration
+      with external services.</p>
+    </list-item>
+  </list>
+</sec>
+<sec id="software-design">
+  <title>Software design</title>
+  <p>WattAMeter follows a modular reader and tracker architecture
+  (<xref alt="da Silva Pereira &amp; Clark, 2026" rid="ref-wattameter_software" ref-type="bibr">da
+  Silva Pereira &amp; Clark, 2026</xref>). Reader classes encapsulate
+  device-specific access (for example, RAPL and NVML), while tracker
+  classes manage periodic polling, buffering, and persistence. In
+  practice, this means users can change metrics and sampling settings
+  without modifying the underlying collection logic.</p>
+  <p>The same architecture is intentionally designed for straightforward
+  extension to new backends. As a concrete example, a recent pull
+  request adding an <monospace>AMDSMIReader</monospace> for AMD GPU
+  monitoring extends the existing reader model without requiring changes
+  to the tracker abstraction
+  (<xref alt="da Silva Pereira, 2026" rid="ref-wattameter_pr9_amdsmi" ref-type="bibr">da
+  Silva Pereira, 2026</xref>).</p>
+  <p>The core tracker loop is thread-based and uses fixed sampling
+  intervals (<monospace>dt_read</monospace>) with a configurable write
+  cadence (<monospace>freq_write</monospace>). On shutdown, trackers
+  perform a final read/write cycle to reduce end-of-run data loss in
+  short jobs or interrupted sessions. The implementation also supports
+  context-manager usage and signal-aware command-line execution, which
+  maps well to batch-system lifecycle control.</p>
+  <p>Two design choices are central for research use.</p>
+  <list list-type="order">
+    <list-item>
+      <p>The software prioritizes periodic sampling over event-driven
+      callbacks to produce unbiased sampled series that are easier to
+      compare under controlled conditions. The tradeoff is that
+      transients shorter than the selected interval may be missed. Each
+      sample stores both a timestamp and a read-duration field, enabling
+      users to assess telemetry overhead and timing fidelity in
+      high-frequency collection.</p>
+    </list-item>
+    <list-item>
+      <p>WattAMeter uses dual-output semantics: local files are always
+      first-class, and MQTT publication is optional. This ensures robust
+      baseline operation even when network services are unavailable,
+      while still supporting live observability when needed.</p>
+    </list-item>
+  </list>
+  <p>For scheduler workflows, shell utilities wrap
+  <monospace>srun</monospace> orchestration to start and stop tracking
+  sessions across allocated nodes, including support for multiple
+  sequential sessions in one job allocation
+  (<xref alt="da Silva Pereira &amp; Clark, 2026" rid="ref-wattameter_software" ref-type="bibr">da
+  Silva Pereira &amp; Clark, 2026</xref>;
+  <xref alt="National Laboratory of the Rockies, 2026" rid="ref-nlr_wattameter_module" ref-type="bibr">National
+  Laboratory of the Rockies, 2026</xref>). Tracking sessions do not
+  block resources and can be started and stopped independently of the
+  main workload. The implementation includes benchmark utilities for
+  sampling-frequency characterization and runtime overhead estimation,
+  plus post-processing helpers for parsing and aligning log files.</p>
+  <p>It is worth mentioning that WattAMeter started as a thin module on
+  top of CodeCarbon, and slowly evolved into a separate project which
+  enabled data collection at a higher frequency. WattAMeter has no
+  external dependencies beyond standard Python packages, so we expect it
+  to be easy to integrate into existing workflows.</p>
+</sec>
+<sec id="research-impact-statement">
+  <title>Research impact statement</title>
+  <p>WattAMeter has practical impact for teams running experiments on
+  mixed CPU and GPU nodes, because it packages data collection and
+  operational orchestration into one reusable workflow. Instead of
+  writing cluster-specific wrappers for each study, users can adopt a
+  common interface for repeated measurement studies.</p>
+  <p>This impact is already visible in two concrete outputs. WattAMeter
+  was used to generate the publicly released “Dataset of Generative AI
+  Workload Power Profiles” in the NLR Data Catalog
+  (<xref alt="Vercellino et al., 2026a" rid="ref-nlr_genai_power_dataset" ref-type="bibr">Vercellino
+  et al., 2026a</xref>). The same dataset, together with WattAMeter
+  post-processing functionality, was then used in the study “Measurement
+  of Generative AI Workload Power Profiles for Whole-Facility Data
+  Center Infrastructure Planning”
+  (<xref alt="Vercellino et al., 2026b" rid="ref-vercellino2026measurement" ref-type="bibr">Vercellino
+  et al., 2026b</xref>). On the other hand, the design of WattAMeter was
+  influenced by the practical needs encountered in these studies.</p>
+  <p>Additional impact is evidenced by the deployment of WattAMeter as
+  an NLR HPC module, with documented
+  <monospace>module load wattameter</monospace> usage and scheduler
+  guidance for production Slurm jobs
+  (<xref alt="National Laboratory of the Rockies, 2026" rid="ref-nlr_wattameter_module" ref-type="bibr">National
+  Laboratory of the Rockies, 2026</xref>). The documentation includes
+  concrete operational practices, including paired start/stop commands,
+  interpretation of node-level CPU counters, and use of exclusive
+  allocations for CPU analyses, indicating active use beyond a purely
+  aspirational design.</p>
+  <p>The project is structured for ongoing reuse:</p>
+  <list list-type="bullet">
+    <list-item>
+      <p>permissive BSD-3-Clause licensing,</p>
+    </list-item>
+    <list-item>
+      <p>command-line and API documentation with runnable examples,</p>
+    </list-item>
+    <list-item>
+      <p>automated tests spanning readers, trackers, CLI parsing, shell
+      utilities, MQTT, and post-processing,</p>
+    </list-item>
+    <list-item>
+      <p>benchmark tooling for overhead characterization, and</p>
+    </list-item>
+    <list-item>
+      <p>integration paths for both offline analysis and live
+      monitoring.</p>
+    </list-item>
+  </list>
+  <p>These attributes make WattAMeter suitable as measurement
+  infrastructure for performance studies, energy-aware benchmarking, and
+  operations-focused workload analysis where transparent and repeatable
+  telemetry collection is required.</p>
+</sec>
+<sec id="ai-usage-disclosure">
+  <title>AI usage disclosure</title>
+  <p>This manuscript draft was prepared with assistance from
+  GPT-5.3-Codex. The authors are responsible for all technical claims
+  and manually reviewed and edited the text for accuracy and
+  clarity.</p>
+</sec>
+<sec id="acknowledgements">
+  <title>Acknowledgements</title>
+  <p>This work was authored by the National Laboratory of the Rockies
+  (NLR) for the U.S. Department of Energy (DOE), operated under Contract
+  No. DE-AC36-08GO28308. Funding was provided by the NLR. The views
+  expressed in the article do not necessarily represent the views of the
+  DOE or the U.S. Government. The U.S. Government retains and the
+  publisher, by accepting the article for publication, acknowledges that
+  the U.S. Government retains a nonexclusive, paid-up, irrevocable,
+  worldwide license to publish or reproduce the published form of this
+  work, or allow others to do so, for U.S. Government purposes.</p>
+  <p>We thank all the NLR staff who contributed to the ideation and
+  deployment of this software. In particular, we thank Matt Selensky
+  (NLR) for maintaining the WattAMeter module on the NLR HPC system and
+  supporting operational deployment.</p>
+</sec>
+</body>
+<back>
+<ref-list>
+  <title></title>
+  <ref id="ref-nvidia_nvml">
+    <element-citation>
+      <person-group person-group-type="author">
+        <string-name>NVIDIA Corporation</string-name>
+      </person-group>
+      <article-title>NVIDIA Management Library (NVML) API reference</article-title>
+      <publisher-name>https://docs.nvidia.com/deploy/nvml-api/</publisher-name>
+      <year iso-8601-date="2026">2026</year>
+    </element-citation>
+  </ref>
+  <ref id="ref-linuxpowercap">
+    <element-citation>
+      <person-group person-group-type="author">
+        <string-name>Linux Kernel Developers</string-name>
+      </person-group>
+      <article-title>Power Capping Framework</article-title>
+      <publisher-name>https://www.kernel.org/doc/html/latest/power/powercap/powercap.html</publisher-name>
+      <year iso-8601-date="2026">2026</year>
+    </element-citation>
+  </ref>
+  <ref id="ref-mqtt">
+    <element-citation>
+      <person-group person-group-type="author">
+        <name><surname>Standard</surname><given-names>OASIS</given-names></name>
+      </person-group>
+      <article-title>MQTT version 5.0</article-title>
+      <publisher-name>https://docs.oasis-open.org/mqtt/mqtt/v5.0/mqtt-v5.0.html</publisher-name>
+      <year iso-8601-date="2019">2019</year>
+    </element-citation>
+  </ref>
+  <ref id="ref-pyjoules">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <name><surname>Belgaid</surname><given-names>Mohammed Chakib</given-names></name>
+        <name><surname>Rouvoy</surname><given-names>Romain</given-names></name>
+        <name><surname>Seinturier</surname><given-names>Lionel</given-names></name>
+      </person-group>
+      <article-title>pyJoules: Python library that measures Python code snippets</article-title>
+      <publisher-name>PyPI: https://pypi.org/project/pyJoules/</publisher-name>
+      <year iso-8601-date="2019-11-19">2019</year><month>11</month><day>19</day>
+      <uri>https://pyjoules.readthedocs.io</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-codecarbon">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <name><surname>Courty</surname><given-names>Benoit</given-names></name>
+        <name><surname>Schmidt</surname><given-names>Victor</given-names></name>
+        <name><surname>Luccioni</surname><given-names>Sasha</given-names></name>
+        <name><surname>Goyal-Kamal</surname></name>
+        <name><surname>Coutarel</surname><given-names>Marion</given-names></name>
+        <name><surname>Feld</surname><given-names>Boris</given-names></name>
+        <name><surname>Lecourt</surname><given-names>Jeremy</given-names></name>
+        <name><surname>Connell</surname><given-names>Liam</given-names></name>
+        <name><surname>Saboni</surname><given-names>Amine</given-names></name>
+        <name><surname>Inimaz</surname></name>
+        <name><surname>supatomic</surname></name>
+        <name><surname>Leval</surname><given-names>Mathilde</given-names></name>
+        <name><surname>Blanche</surname><given-names>Luis</given-names></name>
+        <name><surname>Cruveiller</surname><given-names>Alexis</given-names></name>
+        <name><surname>ouminasara</surname></name>
+        <name><surname>Zhao</surname><given-names>Franklin</given-names></name>
+        <name><surname>Joshi</surname><given-names>Aditya</given-names></name>
+        <name><surname>Bogroff</surname><given-names>Alexis</given-names></name>
+        <name><surname>Lavoreille</surname><given-names>Hugues de</given-names></name>
+        <name><surname>Laskaris</surname><given-names>Niko</given-names></name>
+        <name><surname>Abati</surname><given-names>Edoardo</given-names></name>
+        <name><surname>Blank</surname><given-names>Douglas</given-names></name>
+        <name><surname>Wang</surname><given-names>Ziyao</given-names></name>
+        <name><surname>Catovic</surname><given-names>Armin</given-names></name>
+        <name><surname>Alencon</surname><given-names>Marc</given-names></name>
+        <name><surname>Stechly</surname><given-names>Michal</given-names></name>
+        <name><surname>Bauer</surname><given-names>Christian</given-names></name>
+        <name><surname>Araujo</surname><given-names>Lucas Otavio N. de</given-names></name>
+        <name><surname>JPW</surname></name>
+        <name><surname>MinervaBooks</surname></name>
+      </person-group>
+      <article-title>mlco2/codecarbon: v2.4.1</article-title>
+      <publisher-name>Zenodo</publisher-name>
+      <year iso-8601-date="2024-05">2024</year><month>05</month>
+      <uri>https://doi.org/10.5281/zenodo.11171501</uri>
+      <pub-id pub-id-type="doi">10.5281/zenodo.11171501</pub-id>
+    </element-citation>
+  </ref>
+  <ref id="ref-scaphandre">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <string-name>hubblo-org contributors</string-name>
+      </person-group>
+      <article-title>Scaphandre: Energy consumption metrology agent</article-title>
+      <year iso-8601-date="2026">2026</year>
+      <uri>https://github.com/hubblo-org/scaphandre</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-kepler">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <string-name>sustainable-computing-io contributors</string-name>
+      </person-group>
+      <article-title>Kepler: Kubernetes-based efficient power level exporter</article-title>
+      <year iso-8601-date="2026">2026</year>
+      <uri>https://github.com/sustainable-computing-io/kepler</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-zeus">
+    <element-citation publication-type="paper-conference">
+      <person-group person-group-type="author">
+        <name><surname>You</surname><given-names>Jie</given-names></name>
+        <name><surname>Chung</surname><given-names>Jae-Won</given-names></name>
+        <name><surname>Chowdhury</surname><given-names>Mosharaf</given-names></name>
+      </person-group>
+      <article-title>Zeus: Understanding and optimizing GPU energy consumption of DNN training</article-title>
+      <source>USENIX NSDI</source>
+      <year iso-8601-date="2023">2023</year>
+    </element-citation>
+  </ref>
+  <ref id="ref-wattameter_software">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <name><surname>da Silva Pereira</surname><given-names>Weslley</given-names></name>
+        <name><surname>Clark</surname><given-names>Struan</given-names></name>
+      </person-group>
+      <article-title>WattAMeter</article-title>
+      <year iso-8601-date="2026">2026</year>
+      <uri>https://github.com/NatLabRockies/WattAMeter</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-wattameter_mqtt_docs">
+    <element-citation>
+      <person-group person-group-type="author">
+        <string-name>WattAMeter Developers</string-name>
+      </person-group>
+      <article-title>MQTT publishing in WattAMeter</article-title>
+      <publisher-name>https://natlabrockies.github.io/WattAMeter/main/mqtt_usage.html</publisher-name>
+      <year iso-8601-date="2026">2026</year>
+    </element-citation>
+  </ref>
+  <ref id="ref-nlr_wattameter_module">
+    <element-citation>
+      <person-group person-group-type="author">
+        <string-name>National Laboratory of the Rockies</string-name>
+      </person-group>
+      <article-title>WattAMeter: National Laboratory of the Rockies HPC documentation</article-title>
+      <publisher-name>https://natlabrockies.github.io/HPC/Documentation/Development/Performance_Tools/WattAMeter/</publisher-name>
+      <year iso-8601-date="2026">2026</year>
+    </element-citation>
+  </ref>
+  <ref id="ref-wattameter_pr9_amdsmi">
+    <element-citation>
+      <person-group person-group-type="author">
+        <name><surname>da Silva Pereira</surname><given-names>Weslley</given-names></name>
+      </person-group>
+      <article-title>Add AMDSMIReader for monitoring AMD GPUs (pull request #9)</article-title>
+      <publisher-name>https://github.com/NatLabRockies/WattAMeter/pull/9</publisher-name>
+      <year iso-8601-date="2026">2026</year>
+    </element-citation>
+  </ref>
+  <ref id="ref-nlr_genai_power_dataset">
+    <element-citation>
+      <person-group person-group-type="author">
+        <name><surname>Vercellino</surname><given-names>Roberto</given-names></name>
+        <name><surname>Willard</surname><given-names>Jared</given-names></name>
+        <name><surname>Campos</surname><given-names>Gustavo</given-names></name>
+        <name><surname>da Silva Pereira</surname><given-names>Weslley</given-names></name>
+        <name><surname>Hull</surname><given-names>Olivia</given-names></name>
+        <name><surname>Selensky</surname><given-names>Matt</given-names></name>
+        <name><surname>Mueller</surname><given-names>Juliane</given-names></name>
+      </person-group>
+      <article-title>Dataset of generative AI workload power profiles</article-title>
+      <publisher-name>NLR Data Catalog, National Laboratory of the Rockies, Golden, CO</publisher-name>
+      <year iso-8601-date="2026">2026</year>
+      <uri>https://data.nlr.gov/submissions/312</uri>
+      <pub-id pub-id-type="doi">10.7799/3025227</pub-id>
+    </element-citation>
+  </ref>
+  <ref id="ref-vercellino2026measurement">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Vercellino</surname><given-names>Roberto</given-names></name>
+        <name><surname>Willard</surname><given-names>Jared</given-names></name>
+        <name><surname>Campos</surname><given-names>Gustavo</given-names></name>
+        <name><surname>da Silva Pereira</surname><given-names>Weslley</given-names></name>
+        <name><surname>Hull</surname><given-names>Olivia</given-names></name>
+        <name><surname>Selensky</surname><given-names>Matt</given-names></name>
+        <name><surname>Mueller</surname><given-names>Juliane</given-names></name>
+      </person-group>
+      <article-title>Measurement of generative AI workload power profiles for whole-facility data center infrastructure planning</article-title>
+      <source>Advances in Applied Energy</source>
+      <year iso-8601-date="2026">2026</year>
+      <volume>24</volume>
+      <issn>2666-7924</issn>
+      <pub-id pub-id-type="doi">10.1016/j.adapen.2026.100320</pub-id>
+      <fpage>100320</fpage>
+      <lpage></lpage>
+    </element-citation>
+  </ref>
+</ref-list>
+</back>
+</article>
