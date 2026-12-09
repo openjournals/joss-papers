@@ -1,0 +1,984 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!DOCTYPE article PUBLIC "-//NLM//DTD JATS (Z39.96) Journal Publishing DTD v1.2 20190208//EN"
+                  "JATS-publishing1.dtd">
+<article xmlns:mml="http://www.w3.org/1998/Math/MathML" xmlns:xlink="http://www.w3.org/1999/xlink" dtd-version="1.2" article-type="other">
+<front>
+<journal-meta>
+<journal-id></journal-id>
+<journal-title-group>
+<journal-title>Journal of Open Source Software</journal-title>
+<abbrev-journal-title>JOSS</abbrev-journal-title>
+</journal-title-group>
+<issn publication-format="electronic">2475-9066</issn>
+<publisher>
+<publisher-name>Open Journals</publisher-name>
+</publisher>
+</journal-meta>
+<article-meta>
+<article-id pub-id-type="publisher-id">11097</article-id>
+<article-id pub-id-type="doi">10.21105/joss.11097</article-id>
+<title-group>
+<article-title>Numpydantic: Static and dynamic array constraint
+validation for data standards and working programmers</article-title>
+</title-group>
+<contrib-group>
+<contrib contrib-type="author">
+<contrib-id contrib-id-type="orcid">https://orcid.org/0000-0003-0545-5066</contrib-id>
+<name>
+<surname>Saunders</surname>
+<given-names>Jonny L.</given-names>
+</name>
+<xref ref-type="aff" rid="aff-1"/>
+<xref ref-type="aff" rid="aff-2"/>
+</contrib>
+<contrib contrib-type="author">
+<contrib-id contrib-id-type="orcid">https://orcid.org/0000-0003-4931-8514</contrib-id>
+<name>
+<surname>Aharoni</surname>
+<given-names>Daniel</given-names>
+</name>
+<xref ref-type="aff" rid="aff-1"/>
+</contrib>
+<aff id="aff-1">
+<institution-wrap>
+<institution>University of California, Los Angeles. Department of
+Neurology.</institution>
+<institution-id institution-id-type="ROR">046rm7j60</institution-id>
+</institution-wrap>
+</aff>
+<aff id="aff-2">
+<institution-wrap>
+<institution>Peertech Global Cyberindustrial Concern LLC,
+LLC.</institution>
+</institution-wrap>
+</aff>
+</contrib-group>
+<pub-date date-type="pub" publication-format="electronic" iso-8601-date="2026-05-27">
+<day>27</day>
+<month>5</month>
+<year>2026</year>
+</pub-date>
+<volume>11</volume>
+<issue>128</issue>
+<fpage>11097</fpage>
+<permissions>
+<copyright-statement>Authors of papers retain copyright and release the
+work under a Creative Commons Attribution 4.0 International License (CC
+BY 4.0)</copyright-statement>
+<copyright-year>2026</copyright-year>
+<copyright-holder>The article authors</copyright-holder>
+<license license-type="open-access" xlink:href="https://creativecommons.org/licenses/by/4.0/">
+<license-p>Authors of papers retain copyright and release the work under
+a Creative Commons Attribution 4.0 International License (CC BY
+4.0)</license-p>
+</license>
+</permissions>
+</article-meta>
+</front>
+<body>
+<sec id="summary">
+  <title>Summary</title>
+  <p>Numpydantic is a minimalistic Python package that provides abstract
+  types and a syntax for specifying constrained n-dimensional arrays.
+  Its constraints can be validated both dynamically at runtime and
+  statically using mypy. Rather than being bound to a single array
+  framework, numpydantic is a generic array specification with an
+  extensible interface system that currently supports NumPy, HDF5, Zarr,
+  and video files. Designed to expose arrays to Pydantic’s validation
+  framework, its <monospace>NDArray</monospace> type allows researchers
+  to compose multiple arrays into validating data models, including
+  generation of JSON schema, roundtrip serialization, and lazy proxies
+  for on-disk arrays. A mypy plugin extends the quality of life
+  improvements from static type analysis to the world of array
+  programming. Numpydantic is part of a broader effort to lower barriers
+  to structured data and provide a path to true cross-standard
+  interoperability: decoupling schemas, implementations, and
+  serialization formats for formal data standards, and providing simple
+  tools responsive to the needs of everyday research programming.</p>
+</sec>
+<sec id="statement-of-need">
+  <title>Statement of need</title>
+  <p>Arrays are rarely formless bundles of numbers; they are “videos,”
+  “time series,” “training and testing data,” etc. where attributes like
+  orientation, shape, and dtype are an intrinsic part of their
+  definition as a type. Accordingly, outside of array frameworks
+  themselves, array code rarely accepts arbitrary arrays. In Python this
+  information lives only in docstrings, is invisible to type checkers,
+  and requires large amounts of repetitive boilerplate to validate.</p>
+  <p>The lofty ambitions of open data require standards and formats
+  (<xref alt="Wilkinson et al., 2016" rid="ref-wilkinsonFAIRGuidingPrinciples2016" ref-type="bibr">Wilkinson
+  et al., 2016</xref>). Scientific data standards must specify array
+  constraints, but the implementation of those constraints often binds
+  the abstract schema to a single array framework and serialization
+  format. Researchers have a rich set of static analysis tools to assist
+  with programming, but still struggle with the hundreds of intermediate
+  arrays that flow through their code.</p>
+  <p>This tension creates two unhappy local minima: on one side, data
+  standards are often brittle and difficult to integrate into the code
+  used for real-world analysis, relegated to a conversion stage after
+  the work is done that can be lossy and labor-intensive. On the other,
+  labs run on ad hoc, local data structures that make even intra-lab
+  collaboration difficult.</p>
+  <p>In the middle is a gap in tooling that responds to both categories
+  of needs:</p>
+  <list list-type="bullet">
+    <list-item>
+      <p>Strict, validating, metadata-enriched schemas with loose
+      coupling to storage formats and programming interfaces</p>
+    </list-item>
+    <list-item>
+      <p>Simple, low-overhead structure that can be embedded in existing
+      code and support researcher-developer experience.</p>
+    </list-item>
+  </list>
+</sec>
+<sec id="state-of-the-field">
+  <title>State of the field</title>
+  <p>Python’s type annotation system has evolved dramatically since its
+  introduction in 2014
+  (<xref alt="Python Software Foundation, 2022" rid="ref-pythonsoftwarefoundationTypingPEPs" ref-type="bibr">Python
+  Software Foundation, 2022</xref>;
+  <xref alt="van Rossum et al., 2014" rid="ref-vanrossumPEP484Type2014" ref-type="bibr">van
+  Rossum et al., 2014</xref>). Typing arrays is an ongoing challenge,
+  motivating type system features like variadic generics for shape
+  specification
+  (<xref alt="Mendoza et al., 2020" rid="ref-mendozaPEP646Variadic2020" ref-type="bibr">Mendoza
+  et al., 2020</xref>). NumPy
+  (<xref alt="Harris et al., 2020" rid="ref-harrisArrayProgrammingNumPy2020" ref-type="bibr">Harris
+  et al., 2020</xref>) introduced type annotations for its arrays in
+  2021 (<xref alt="NumPy Developers, 2021" rid="ref-NumPy1200Release2021" ref-type="bibr">NumPy
+  Developers, 2021</xref>), with steady improvements over
+  time<xref ref-type="fn" rid="fn1">1</xref>. NumPy’s types allow
+  specifying shape and dtype, but not extended expressions like explicit
+  dimension sizes, size ranges, etc. Numpydantic extends previous work
+  on runtime-checkable types, initially vendoring
+  <monospace>nptyping</monospace> (<xref alt="Hagenaars, 2019" rid="ref-hagenaarsNptyping2019" ref-type="bibr">Hagenaars,
+  2019</xref>)<xref ref-type="fn" rid="fn2">2</xref> and extending and
+  updating its syntax, and later replacing it with correct contemporary
+  type annotations in v2.0.0.</p>
+  <p>Other array frameworks like Dask
+  (<xref alt="Dask Development Team, 2016" rid="ref-daskdevelopmentteamDaskLibraryDynamic2016" ref-type="bibr">Dask
+  Development Team, 2016</xref>) and Zarr
+  (<xref alt="Miles et al., 2020" rid="ref-milesZarrdevelopersZarrpythonV2402020" ref-type="bibr">Miles
+  et al., 2020</xref>) currently allow typing only for dtype or a custom
+  metadata object.</p>
+  <p>Dataclasses
+  (<xref alt="Smith, 2017" rid="ref-smithPEP557Data2017" ref-type="bibr">Smith,
+  2017</xref>) use type annotations to create intelligible data
+  structures, but the annotations are unvalidated and used solely in
+  static analysis. Pydantic
+  (<xref alt="Colvin et al., 2026" rid="ref-colvinPydanticValidation2026" ref-type="bibr">Colvin
+  et al., 2026</xref>) is the most widely used library in Python for
+  declaring runtime-validating dataclass-like models, but it lacks
+  built-in support for arrays.</p>
+  <p>The closest sibling to numpydantic is likely
+  <ext-link ext-link-type="uri" xlink:href="https://pandera.readthedocs.io">pandera</ext-link>
+  (<xref alt="Bantilan, 2020" rid="ref-bantilanPanderaStatisticalData2020" ref-type="bibr">Bantilan,
+  2020</xref>), which provides schemas for dataframes across multiple
+  backends and, recently, complex multi-arrays from
+  <ext-link ext-link-type="uri" xlink:href="https://docs.xarray.dev">xarray</ext-link>
+  (<xref alt="Hoyer &amp; Hamman, 2017" rid="ref-hoyerXarrayNDLabeled2017" ref-type="bibr">Hoyer
+  &amp; Hamman, 2017</xref>). Second would be
+  <ext-link ext-link-type="uri" xlink:href="https://github.com/patrick-kidger/jaxtyping">jaxtyping</ext-link>
+  (<xref alt="Kidger, 2022" rid="ref-kidgerJaxtyping2022" ref-type="bibr">Kidger,
+  2022</xref>), which provides custom string-based constraints on shapes
+  (including cross-array constraints) enforceable at runtime with
+  <ext-link ext-link-type="uri" xlink:href="https://github.com/agronholm/typeguard"><monospace>typeguard</monospace></ext-link>
+  (<xref alt="Grönholm, 2015" rid="ref-gronholmTypeguard2015" ref-type="bibr">Grönholm,
+  2015</xref>) for JAX, PyTorch, NumPy, MLX, and TensorFlow arrays and
+  tensors. Third is
+  <ext-link ext-link-type="uri" xlink:href="https://github.com/caniko/pydantic-numpy">pydantic-numpy</ext-link>
+  (<xref alt="Tartanoglu &amp; Heindl, 2022" rid="ref-tartanogluPydanticNumpy2022" ref-type="bibr">Tartanoglu
+  &amp; Heindl, 2022</xref>), which more narrowly supports NumPy arrays
+  for Pydantic. We are not aware of other projects that provide array
+  specifications and validation across multiple array backends with a
+  single annotation consistent with the emerging consensus on array
+  typing<xref ref-type="fn" rid="fn3">3</xref>.</p>
+</sec>
+<sec id="software-design">
+  <title>Software design</title>
+  <p>Numpydantic is designed to be a dependency you don’t have to think
+  about – it has two required dependencies, NumPy and Pydantic, which
+  are already likely present in any package that wants to use it. It can
+  be used with or without
+  Pydantic<xref ref-type="fn" rid="fn4">4</xref>: its annotations can be
+  used in the typing layer without modifying existing runtime code.</p>
+  <p>Support for multiple array frameworks is implemented as a set of
+  <ext-link ext-link-type="uri" xlink:href="https://numpydantic.readthedocs.io/en/latest/interfaces.html">interface
+  classes</ext-link>, where each interface overrides the methods needed
+  to match input to an interface, extract shape and dtype, serialize and
+  deserialize JSON, among other features.</p>
+  <sec id="pydantic-models">
+    <title>Pydantic models</title>
+    <p>At its simplest, numpydantic does this:</p>
+    <code language="python">import numpy as np
+from pydantic import BaseModel
+from numpydantic import NDArray, Range, Shape, L
+
+class MyModel(BaseModel):
+    array: NDArray[Shape[int, int, int, L[3]], np.uint8]
+    
+# numpy
+MyModel(array=np.zeros((100, 1080, 1920, 3), dtype=np.uint8))
+# dask
+MyModel(array=dask.array.zeros((100, 1080, 1920, 3), dtype=np.uint8))
+# hdf5
+MyModel(array=('data.h5', '/nested/dataset'))
+# zarr
+MyModel(array=zarr.zeros((100, 1080, 1920, 3), dtype=np.uint8))
+MyModel(array=('data.zarr', '/nested/dataset'))
+# video
+MyModel(array=&quot;data.mp4&quot;)</code>
+    <p>When used in Pydantic models, numpydantic provides runtime
+    validation for array specifications, as well as access to on-disk
+    arrays by reference.</p>
+    <p>By default, an array from any supported array backend can be used
+    (as long as it matches the specification), but an explicit array
+    backend can be specified using an annotated type:</p>
+    <code language="python">class MyModel(BaseModel):
+    array: Annotated[np.ndarray, NDArraySchema(Shape(1, 2, 3), np.uint8)]</code>
+    <p>Numpydantic constructs a valid JSON schema for its annotations,
+    making them portable across languages, and usable to accept array
+    data via web APIs,
+    e.g. <ext-link ext-link-type="uri" xlink:href="https://fastapi.tiangolo.com/">FastAPI</ext-link>.</p>
+    <p>This simple example:</p>
+    <code language="python">class MyModel(BaseModel):
+    array: NDArray[Shape[L[2], Range[L[2], L[5]]], np.float16]
+MyModel.model_json_schema()</code>
+    <p>produces this JSON
+    Schema<xref ref-type="fn" rid="fn5">5</xref>:</p>
+    <code language="json">{ &quot;properties&quot;: { &quot;array&quot;: {
+  &quot;dtype&quot;: &quot;numpy.float16&quot;,
+  &quot;items&quot;: {
+    &quot;items&quot;: {
+      &quot;minimum&quot;: -65504.0, &quot;maximum&quot;: 65504.0,
+      &quot;type&quot;: &quot;number&quot;
+    },
+    &quot;minItems&quot;: 2, &quot;maxItems&quot;: 5,
+    &quot;type&quot;: &quot;array&quot;
+  },
+  &quot;minItems&quot;: 2, &quot;maxItems&quot;: 2,
+  &quot;type&quot;: &quot;array&quot;
+}}}</code>
+    <p>Numpydantic supports roundtripping array data to and from JSON,
+    including any metadata needed to reconstruct an array, with on-disk
+    arrays optionally dumped as a reference rather than loading and
+    serializing the whole array.</p>
+    <p>For example, consider a dataset with scalar metadata alongside
+    array data split between in-memory and on-disk arrays, as would be
+    common in both data standards and unstructured lab code:</p>
+    <code language="python">MyDataset(
+  name   = &quot;My Dataset&quot;,
+  time   = datetime.now(UTC),
+  scores = np.zeros((2, 2)),
+  raw    = ZarrArrayPath(&quot;./data.zarr&quot;, &quot;/dataset&quot;),
+  video  = Path('./video.mp4')
+).model_dump_json(round_trip=True)</code>
+    <p>A lightweight metadata descriptor can be dumped to JSON and
+    reloaded later:</p>
+    <code language="json">{ &quot;name&quot;: &quot;My Dataset&quot;,
+  &quot;time&quot;: &quot;2026-06-11T02:17:53.973174Z&quot;,
+  &quot;scores&quot;: {
+    &quot;type&quot;: &quot;numpy&quot;, &quot;dtype&quot;: &quot;float64&quot;, &quot;shape&quot;: [ 2, 2 ],
+    &quot;value&quot;: [ [ 0.0, 0.0 ], [ 0.0, 0.0 ] ]
+  },
+  &quot;raw&quot;: {
+    &quot;type&quot;: &quot;zarr&quot;,      &quot;dtype&quot;: &quot;float64&quot;,
+    &quot;file&quot;: &quot;data.zarr&quot;, &quot;path&quot;: &quot;/dataset&quot;,
+    &quot;info&quot;: {
+      &quot;shape&quot;: [2000, 2000], &quot;chunk_grid&quot;: &quot;...&quot;
+    }
+  },
+  &quot;video&quot;: { &quot;type&quot;: &quot;video&quot;, &quot;file&quot;: &quot;video.mp4&quot; }
+}</code>
+  </sec>
+  <sec id="standalone-use">
+    <title>Standalone use</title>
+    <p>Numpydantic can be used without Pydantic to annotate normal
+    functions and classes!</p>
+    <code language="python">def some_analysis(
+    array: NDArray[Shape[L[1], L[2], L[3]]],
+) -&gt; NDArray[Shape[L[2], L[4], L[6]]]:
+    ...</code>
+    <p>These annotations can also be validated at runtime without
+    Pydantic using a tool like
+    <ext-link ext-link-type="uri" xlink:href="https://beartype.readthedocs.io/">beartype</ext-link> (<xref alt="Curry, 2020" rid="ref-curryBeartype2020" ref-type="bibr">Curry,
+    2020</xref>).</p>
+    <p><monospace>NDArray</monospace> can also be used as a runtime type
+    for instance checking and ad hoc validation</p>
+    <code language="python">&gt;&gt;&gt; Grayscale = NDArray[Shape[int, int], np.uint8]
+&gt;&gt;&gt; array = np.zeros((100, 100), np.uint8)
+&gt;&gt;&gt; isinstance(np.zeros((100, 100), np.uint8), Grayscale)
+True
+&gt;&gt;&gt; isinstance(np.zeros((100,)), Grayscale)
+False
+&gt;&gt;&gt; Grayscale(np.zeros((100,), np.uint8))
+ShapeError: Invalid shape! expected shape [int, int], got shape (100,)
+&gt;&gt;&gt; Grayscale(np.zeros((100, 100), np.float64))
+DtypeError: Invalid dtype! expected &lt;class 'numpy.uint8'&gt;, got float64</code>
+    <sec id="mypy-plugin">
+      <title>Mypy plugin</title>
+      <p>A plugin for mypy
+      (<xref alt="Lehtosalo &amp; Mypy Contributors, 2012" rid="ref-lehtosaloMypyOptionalStatic2012" ref-type="bibr">Lehtosalo
+      &amp; Mypy Contributors, 2012</xref>) supports static analysis of
+      numpydantic’s specification syntax, enriching array constructors
+      with shape and dtype information for any supported array
+      backend.</p>
+      <code language="python">reveal_type(np.zeros((3, 4), dtype=np.uint8))
+reveal_type(zarr.zeros((3, 4), dtype=np.uint8))</code>
+      <p>Without the plugin:</p>
+      <preformat>Revealed type is &quot;numpy.ndarray[tuple[int, int], numpy.uint8]&quot;
+Revealed type is &quot;Any&quot;</preformat>
+      <p>With the plugin:</p>
+      <preformat>Revealed type is &quot;numpy.ndarray[tuple[Literal[3], Literal[4]], numpy.uint8]&quot;
+Revealed type is &quot;numpy.ndarray[tuple[Literal[3], Literal[4]], numpy.uint8]&quot;</preformat>
+      <p>By annotating analysis and I/O functions with type information,
+      researchers can avoid tedious bugs from misshaped or mistyped
+      arrays, and use the runtime types for reusable, minimal
+      boilerplate validation.</p>
+      <code language="python">def analyze_grayscale(frame: NDArray[Shape[L[1080], L[1920]], np.uint8]):
+    # ...
+
+analyze_grayscale(np.zeros((1080, 1920, 3), dtype=np.uint8))</code>
+      <preformat>error: Argument &quot;frame&quot; to &quot;analyze_grayscale&quot; has incompatible type 
+  &quot;ndarray[tuple[Literal[1080], Literal[1920], Literal[3]], numpy.uint8]&quot;; 
+  expected &quot;ndarray[tuple[Literal[1080], Literal[1920]], np.uint8]&quot; </preformat>
+    </sec>
+  </sec>
+</sec>
+<sec id="research-impact-statement">
+  <title>Research impact statement</title>
+  <p>Numpydantic was developed as part of
+  <ext-link ext-link-type="uri" xlink:href="https://linkml.io/linkml/schemas/arrays.html">LinkML
+  arrays</ext-link>
+  (<xref alt="Moxon et al., 2026" rid="ref-moxonLinkMLOpenData2026" ref-type="bibr">Moxon
+  et al., 2026</xref>). Briefly, LinkML is an accessible, expressive
+  schema language that allows a schema defined once to be translated
+  into a number of schema and programming languages like OWL, JSON
+  Schema, SQL DDL, etc. LinkML is widely used for linked data schemas
+  and ontologies, and is increasingly an adoption target for scientific
+  data formats. Support for n-dimensional arrays is a critical part of
+  using LinkML for scientific data, and numpydantic is the core array
+  implementation for LinkML in Python.</p>
+  <p>Numpydantic was also developed as part of an effort to rearchitect
+  Neurodata Without Borders (NWB)
+  (<xref alt="Rübel et al., 2022" rid="ref-rubelNeurodataBordersEcosystem2022" ref-type="bibr">Rübel
+  et al., 2022</xref>), the de facto data standard for systems
+  neuroscience
+  (<ext-link ext-link-type="uri" xlink:href="https://github.com/p2p-ld/nwb-linkml"><monospace>nwb-linkml</monospace></ext-link>).
+  NWB uses HDMF
+  (<xref alt="Tritt et al., 2019" rid="ref-trittHDMFHierarchicalData2019" ref-type="bibr">Tritt
+  et al., 2019</xref>) as its schema language, which was developed out
+  of necessity as most schema languages do not support arrays. HDMF and
+  NWB are both tightly coupled to HDF5
+  (<xref alt="The HDF Group, 2026" rid="ref-hdfgroupHierarchicalDataFormat2026" ref-type="bibr">The
+  HDF Group, 2026</xref>), which makes indexing and partial use of
+  datasets extraordinarily costly - to read a scalar metadata attribute,
+  one needs to download the entire dataset, which for neuroscientific
+  data often means hundreds of
+  gigabytes<xref ref-type="fn" rid="fn6">6</xref>. Backing NWB with
+  LinkML arrays and numpydantic allows array backends to be freely
+  swapped, and separates metadata from heavier raw array data. By
+  decoupling schema, programmatic APIs, and serialization formats with
+  LinkML as a <italic>lingua franca,</italic> we are working towards a
+  true ecosystem of FAIR data
+  (<xref alt="Wilkinson et al., 2016" rid="ref-wilkinsonFAIRGuidingPrinciples2016" ref-type="bibr">Wilkinson
+  et al., 2016</xref>) where data standards only need to define the
+  schema layer and get the rest for free.</p>
+</sec>
+<sec id="limitations-future-directions">
+  <title>Limitations &amp; future directions</title>
+  <list list-type="bullet">
+    <list-item>
+      <p>The Python typing spec and standard array typing
+      recommendations are always evolving and still in flux. Non-mypy
+      static type checkers have trouble checking some forms of
+      <monospace>NDArray</monospace> types. There are
+      <ext-link ext-link-type="uri" xlink:href="https://numpydantic.readthedocs.io/en/v2.0.0/typecheckers.html">several
+      intermediate solutions</ext-link>, like the
+      <monospace>NDArraySchema</monospace> class, available as
+      workarounds until it stabilizes.</p>
+    </list-item>
+    <list-item>
+      <p>We will be extending the specification syntax to include more
+      advanced array features, like chunking and memory order.</p>
+    </list-item>
+    <list-item>
+      <p>Support for TypeVars that can indicate that a given axis can be
+      any size, but all axes within a given scope must be the same size
+      is important for many scientific applications (e.g. a timestamps
+      array must be the same length as a video). Version 2.0.0 has
+      experimental support for TypeVars at runtime and statically, and
+      we will be refining this both within numpydantic itself and
+      <ext-link ext-link-type="uri" xlink:href="https://github.com/python/mypy/issues/3345#issuecomment-4664544812">upstream
+      in mypy</ext-link>.</p>
+    </list-item>
+  </list>
+</sec>
+<sec id="ai-usage-disclosure">
+  <title>AI usage disclosure</title>
+  <p>No AI or LLMs were used at any time during development, nor to
+  produce any part of this submission.</p>
+</sec>
+<sec id="acknowledgements">
+  <title>Acknowledgements</title>
+  <p>Thanks to Ryan Ly, Chris Mungall, Oliver Rübel, Wouter-Michiel
+  Vierdag, Ben Dichter, and John-Marc Chandonia for co-designing the
+  LinkML Arrays specification which gave shape to the initial spec; to
+  Antônio Camargo for setting up the conda-forge feedstock; to all
+  collaborators past and present; and to Rumbly Tumbly Lawnmower for
+  being the light of my life and keeping my lap warm as I worked.</p>
+  <p>We are grateful for the funding that supported this work: NIH
+  Director’s New Innovator Award, DP2MH129986.</p>
+</sec>
+</body>
+<back>
+<ref-list>
+  <title></title>
+  <ref id="ref-bantilanPanderaStatisticalData2020">
+    <element-citation publication-type="paper-conference">
+      <person-group person-group-type="author">
+        <name><surname>Bantilan</surname><given-names>Niels</given-names></name>
+      </person-group>
+      <article-title>pandera: Statistical data validation of Pandas dataframes</article-title>
+      <source>Proceedings of the 19th Python in science conference</source>
+      <person-group person-group-type="editor">
+        <name><surname>Agarwal</surname><given-names>Meghann</given-names></name>
+        <name><surname>Calloway</surname><given-names>Chris</given-names></name>
+        <name><surname>Niederhut</surname><given-names>Dillon</given-names></name>
+        <name><surname>Shupe</surname><given-names>David</given-names></name>
+      </person-group>
+      <year iso-8601-date="2020">2020</year>
+      <date-in-citation content-type="access-date"><year iso-8601-date="2026-06-10">2026</year><month>06</month><day>10</day></date-in-citation>
+      <uri>https://proceedings.scipy.org/articles/Majora-342d178e-010</uri>
+      <pub-id pub-id-type="doi">10.25080/Majora-342d178e-010</pub-id>
+      <fpage>116</fpage>
+      <lpage>124</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-colvinPydanticValidation2026">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <name><surname>Colvin</surname><given-names>Samuel</given-names></name>
+        <name><surname>Jolibois</surname><given-names>Eric</given-names></name>
+        <name><surname>Ramezani</surname><given-names>Hasan</given-names></name>
+        <name><surname>Garcia Badaracco</surname><given-names>Adrian</given-names></name>
+        <name><surname>Dorsey</surname><given-names>Terrence</given-names></name>
+        <name><surname>Montague</surname><given-names>David</given-names></name>
+        <name><surname>Matveenko</surname><given-names>Serge</given-names></name>
+        <name><surname>Trylesinski</surname><given-names>Marcelo</given-names></name>
+        <name><surname>Runkle</surname><given-names>Sydney</given-names></name>
+        <name><surname>Hewitt</surname><given-names>David</given-names></name>
+        <name><surname>Hall</surname><given-names>Alex</given-names></name>
+        <name><surname>Plot</surname><given-names>Victorien</given-names></name>
+      </person-group>
+      <article-title>Pydantic validation</article-title>
+      <year iso-8601-date="2026-10-08">2026</year><month>10</month><day>08</day>
+      <uri>https://pydantic.dev/docs/validation/latest/get-started/</uri>
+      <pub-id pub-id-type="doi">10.5281/zenodo.23243321</pub-id>
+    </element-citation>
+  </ref>
+  <ref id="ref-curryBeartype2020">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <name><surname>Curry</surname><given-names>Cecil</given-names></name>
+      </person-group>
+      <article-title>beartype</article-title>
+      <publisher-name>beartype</publisher-name>
+      <year iso-8601-date="2020-05-20">2020</year><month>05</month><day>20</day>
+      <date-in-citation content-type="access-date"><year iso-8601-date="2026-06-10">2026</year><month>06</month><day>10</day></date-in-citation>
+      <uri>https://github.com/beartype/beartype</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-daskdevelopmentteamDaskLibraryDynamic2016">
+    <element-citation publication-type="book">
+      <person-group person-group-type="author">
+        <string-name>Dask Development Team</string-name>
+      </person-group>
+      <source>Dask: Library for dynamic task scheduling</source>
+      <year iso-8601-date="2016">2016</year>
+      <uri>https://dask.org</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-hagenaarsNptyping2019">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <name><surname>Hagenaars</surname><given-names>Ramon</given-names></name>
+      </person-group>
+      <article-title>nptyping</article-title>
+      <year iso-8601-date="2019-02-05">2019</year><month>02</month><day>05</day>
+      <date-in-citation content-type="access-date"><year iso-8601-date="2026-06-10">2026</year><month>06</month><day>10</day></date-in-citation>
+      <uri>https://github.com/ramonhagenaars/nptyping</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-harrisArrayProgrammingNumPy2020">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Harris</surname><given-names>Charles R.</given-names></name>
+        <name><surname>Millman</surname><given-names>K. Jarrod</given-names></name>
+        <name><surname>van der Walt</surname><given-names>Stéfan J.</given-names></name>
+        <name><surname>Gommers</surname><given-names>Ralf</given-names></name>
+        <name><surname>Virtanen</surname><given-names>Pauli</given-names></name>
+        <name><surname>Cournapeau</surname><given-names>David</given-names></name>
+        <name><surname>Wieser</surname><given-names>Eric</given-names></name>
+        <name><surname>Taylor</surname><given-names>Julian</given-names></name>
+        <name><surname>Berg</surname><given-names>Sebastian</given-names></name>
+        <name><surname>Smith</surname><given-names>Nathaniel J.</given-names></name>
+        <name><surname>Kern</surname><given-names>Robert</given-names></name>
+        <name><surname>Picus</surname><given-names>Matti</given-names></name>
+        <name><surname>Hoyer</surname><given-names>Stephan</given-names></name>
+        <name><surname>van Kerkwijk</surname><given-names>Marten H.</given-names></name>
+        <name><surname>Brett</surname><given-names>Matthew</given-names></name>
+        <name><surname>Haldane</surname><given-names>Allan</given-names></name>
+        <name><surname>Fernández del Río</surname><given-names>Jaime</given-names></name>
+        <name><surname>Wiebe</surname><given-names>Mark</given-names></name>
+        <name><surname>Peterson</surname><given-names>Pearu</given-names></name>
+        <name><surname>Gérard-Marchant</surname><given-names>Pierre</given-names></name>
+        <name><surname>Sheppard</surname><given-names>Kevin</given-names></name>
+        <name><surname>Reddy</surname><given-names>Tyler</given-names></name>
+        <name><surname>Weckesser</surname><given-names>Warren</given-names></name>
+        <name><surname>Abbasi</surname><given-names>Hameer</given-names></name>
+        <name><surname>Gohlke</surname><given-names>Christoph</given-names></name>
+        <name><surname>Oliphant</surname><given-names>Travis E.</given-names></name>
+      </person-group>
+      <article-title>Array programming with NumPy</article-title>
+      <source>Nature</source>
+      <year iso-8601-date="2020-09">2020</year><month>09</month>
+      <date-in-citation content-type="access-date"><year iso-8601-date="2026-06-11">2026</year><month>06</month><day>11</day></date-in-citation>
+      <volume>585</volume>
+      <issue>7825</issue>
+      <issn>1476-4687</issn>
+      <uri>https://www.nature.com/articles/s41586-020-2649-2</uri>
+      <pub-id pub-id-type="doi">10.1038/s41586-020-2649-2</pub-id>
+      <fpage>357</fpage>
+      <lpage>362</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-mendozaPEP646Variadic2020">
+    <element-citation publication-type="report">
+      <person-group person-group-type="author">
+        <name><surname>Mendoza</surname><given-names>Mark</given-names></name>
+        <name><surname>Rahtz</surname><given-names>Matthew</given-names></name>
+        <name><surname>Srinivasan</surname><given-names>Pradeep Kumar</given-names></name>
+        <name><surname>Siles</surname><given-names>Vincent</given-names></name>
+      </person-group>
+      <article-title>Variadic generics</article-title>
+      <publisher-name>Python Software Foundation</publisher-name>
+      <year iso-8601-date="2020-09-16">2020</year><month>09</month><day>16</day>
+      <date-in-citation content-type="access-date"><year iso-8601-date="2026-06-09">2026</year><month>06</month><day>09</day></date-in-citation>
+      <uri>https://peps.python.org/pep-0646/</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-milesZarrdevelopersZarrpythonV2402020">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <name><surname>Miles</surname><given-names>Alistair</given-names></name>
+        <name><surname>Kirkham</surname><given-names>John</given-names></name>
+        <name><surname>Durant</surname><given-names>Martin</given-names></name>
+        <name><surname>Bourbeau</surname><given-names>James</given-names></name>
+        <name><surname>Onalan</surname><given-names>Tarik</given-names></name>
+        <name><surname>Hamman</surname><given-names>Joe</given-names></name>
+        <name><surname>Patel</surname><given-names>Zain</given-names></name>
+        <string-name>shikharsg</string-name>
+        <name><surname>Rocklin</surname><given-names>Matthew</given-names></name>
+        <name><surname>Dussin</surname><given-names>Raphael</given-names></name>
+        <name><surname>Schut</surname><given-names>Vincent</given-names></name>
+        <name><surname>Andrade</surname><given-names>Elliott Sales de</given-names></name>
+        <name><surname>Abernathey</surname><given-names>Ryan</given-names></name>
+        <name><surname>Noyes</surname><given-names>Charles</given-names></name>
+        <string-name>sbalmer</string-name>
+        <string-name>pyup.io bot</string-name>
+        <name><surname>Tran</surname><given-names>Tommy</given-names></name>
+        <name><surname>Saalfeld</surname><given-names>Stephan</given-names></name>
+        <name><surname>Swaney</surname><given-names>Justin</given-names></name>
+        <name><surname>Moore</surname><given-names>Josh</given-names></name>
+        <name><surname>Jevnik</surname><given-names>Joe</given-names></name>
+        <name><surname>Kelleher</surname><given-names>Jerome</given-names></name>
+        <name><surname>Funke</surname><given-names>Jan</given-names></name>
+        <name><surname>Sakkis</surname><given-names>George</given-names></name>
+        <name><surname>Barnes</surname><given-names>Chris</given-names></name>
+        <name><surname>Banihirwe</surname><given-names>Anderson</given-names></name>
+      </person-group>
+      <article-title>zarr-developers/zarr-python: v2.4.0</article-title>
+      <publisher-name>Zenodo</publisher-name>
+      <year iso-8601-date="2020-01-11">2020</year><month>01</month><day>11</day>
+      <date-in-citation content-type="access-date"><year iso-8601-date="2026-06-10">2026</year><month>06</month><day>10</day></date-in-citation>
+      <uri>https://zenodo.org/records/3773450</uri>
+      <pub-id pub-id-type="doi">10.5281/zenodo.3773450</pub-id>
+    </element-citation>
+  </ref>
+  <ref id="ref-moxonLinkMLOpenData2026">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Moxon</surname><given-names>Sierra A. T.</given-names></name>
+        <name><surname>Solbrig</surname><given-names>Harold</given-names></name>
+        <name><surname>Harris</surname><given-names>Nomi L.</given-names></name>
+        <name><surname>Kalita</surname><given-names>Patrick</given-names></name>
+        <name><surname>Miller</surname><given-names>Mark A.</given-names></name>
+        <name><surname>Patil</surname><given-names>Sujay</given-names></name>
+        <name><surname>Schaper</surname><given-names>Kevin</given-names></name>
+        <name><surname>Bizon</surname><given-names>Chris</given-names></name>
+        <name><surname>Caufield</surname><given-names>J. Harry</given-names></name>
+        <name><surname>Cirujano Cuesta</surname><given-names>Silvano</given-names></name>
+        <name><surname>Cox</surname><given-names>Corey</given-names></name>
+        <name><surname>Dekervel</surname><given-names>Frank</given-names></name>
+        <name><surname>Dooley</surname><given-names>Damion M.</given-names></name>
+        <name><surname>Duncan</surname><given-names>William D.</given-names></name>
+        <name><surname>Fliss</surname><given-names>Tim</given-names></name>
+        <name><surname>Gehrke</surname><given-names>Sarah</given-names></name>
+        <name><surname>Graefe</surname><given-names>Adam S. L.</given-names></name>
+        <name><surname>Hegde</surname><given-names>Harshad</given-names></name>
+        <name><surname>Ireland</surname><given-names>A. J.</given-names></name>
+        <name><surname>Jacobsen</surname><given-names>Julius O. B.</given-names></name>
+        <name><surname>Krishnamurthy</surname><given-names>Madan</given-names></name>
+        <name><surname>Kroll</surname><given-names>Carlo</given-names></name>
+        <name><surname>Linke</surname><given-names>David</given-names></name>
+        <name><surname>Ly</surname><given-names>Ryan</given-names></name>
+        <name><surname>Matentzoglu</surname><given-names>Nicolas</given-names></name>
+        <name><surname>Overton</surname><given-names>James A.</given-names></name>
+        <name><surname>Saunders</surname><given-names>Jonny L.</given-names></name>
+        <name><surname>Unni</surname><given-names>Deepak R.</given-names></name>
+        <name><surname>Vaidya</surname><given-names>Gaurav</given-names></name>
+        <name><surname>Vierdag</surname><given-names>Wouter-Michiel A. M.</given-names></name>
+        <string-name>LinkML Community Contributors</string-name>
+        <name><surname>Ruebel</surname><given-names>Oliver</given-names></name>
+        <name><surname>Chute</surname><given-names>Christopher G.</given-names></name>
+        <name><surname>Brush</surname><given-names>Matthew H.</given-names></name>
+        <name><surname>Haendel</surname><given-names>Melissa A.</given-names></name>
+        <name><surname>Mungall</surname><given-names>Christopher J.</given-names></name>
+      </person-group>
+      <article-title>LinkML: An open data modeling framework</article-title>
+      <source>GigaScience</source>
+      <year iso-8601-date="2026-01-01">2026</year><month>01</month><day>01</day>
+      <date-in-citation content-type="access-date"><year iso-8601-date="2026-05-28">2026</year><month>05</month><day>28</day></date-in-citation>
+      <volume>15</volume>
+      <issn>2047-217X</issn>
+      <uri>https://doi.org/10.1093/gigascience/giaf152</uri>
+      <pub-id pub-id-type="doi">10.1093/gigascience/giaf152</pub-id>
+      <fpage>giaf152</fpage>
+      <lpage></lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-neurodatawithoutbordersLindi2024">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <name><surname>Magland</surname><given-names>Jeremy</given-names></name>
+        <name><surname>Ly</surname><given-names>Ryan</given-names></name>
+        <name><surname>Ruebel</surname><given-names>Oliver</given-names></name>
+      </person-group>
+      <article-title>LINDI: Linked data interface</article-title>
+      <publisher-name>Neurodata Without Borders</publisher-name>
+      <year iso-8601-date="2024-03-13">2024</year><month>03</month><day>13</day>
+      <date-in-citation content-type="access-date"><year iso-8601-date="2026-06-11">2026</year><month>06</month><day>11</day></date-in-citation>
+      <uri>https://github.com/NeurodataWithoutBorders/lindi</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-NumPy1200Release2021">
+    <element-citation publication-type="webpage">
+      <person-group person-group-type="author">
+        <string-name>NumPy Developers</string-name>
+      </person-group>
+      <article-title>NumPy 1.20.0 release notes</article-title>
+      <publisher-name>NumPy Manual</publisher-name>
+      <year iso-8601-date="2021-01-30">2021</year><month>01</month><day>30</day>
+      <date-in-citation content-type="access-date"><year iso-8601-date="2026-06-10">2026</year><month>06</month><day>10</day></date-in-citation>
+      <uri>https://numpy.org/doc/1.20/release/1.20.0-notes.html</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-numpyNumpystubs2017">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <string-name>NumPy Developers</string-name>
+      </person-group>
+      <article-title>numpy-stubs</article-title>
+      <year iso-8601-date="2017-11-22">2017</year><month>11</month><day>22</day>
+      <date-in-citation content-type="access-date"><year iso-8601-date="2026-06-10">2026</year><month>06</month><day>10</day></date-in-citation>
+      <uri>https://github.com/numpy/numpy-stubs</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-numpyNumtype2025">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <name><surname>Hammudoglu</surname><given-names>Joren</given-names></name>
+      </person-group>
+      <article-title>NumType</article-title>
+      <publisher-name>NumPy</publisher-name>
+      <year iso-8601-date="2025-01-23">2025</year><month>01</month><day>23</day>
+      <date-in-citation content-type="access-date"><year iso-8601-date="2026-06-09">2026</year><month>06</month><day>09</day></date-in-citation>
+      <uri>https://github.com/numpy/numtype</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-pythonsoftwarefoundationTypingPEPs">
+    <element-citation publication-type="webpage">
+      <person-group person-group-type="author">
+        <string-name>Python Software Foundation</string-name>
+      </person-group>
+      <article-title>Typing PEPs</article-title>
+      <publisher-name>Python Enhancement Proposals (PEPs)</publisher-name>
+      <year iso-8601-date="2022-10-07">2022</year><month>10</month><day>07</day>
+      <date-in-citation content-type="access-date"><year iso-8601-date="2026-06-10">2026</year><month>06</month><day>10</day></date-in-citation>
+      <uri>https://peps.python.org/topic/typing/</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-rubelNeurodataBordersEcosystem2022">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Rübel</surname><given-names>Oliver</given-names></name>
+        <name><surname>Tritt</surname><given-names>Andrew</given-names></name>
+        <name><surname>Ly</surname><given-names>Ryan</given-names></name>
+        <name><surname>Dichter</surname><given-names>Benjamin K.</given-names></name>
+        <name><surname>Ghosh</surname><given-names>Satrajit</given-names></name>
+        <name><surname>Niu</surname><given-names>Lawrence</given-names></name>
+        <name><surname>Baker</surname><given-names>Pamela</given-names></name>
+        <name><surname>Soltesz</surname><given-names>Ivan</given-names></name>
+        <name><surname>Ng</surname><given-names>Lydia</given-names></name>
+        <name><surname>Svoboda</surname><given-names>Karel</given-names></name>
+        <name><surname>Frank</surname><given-names>Loren</given-names></name>
+        <name><surname>Bouchard</surname><given-names>Kristofer E.</given-names></name>
+      </person-group>
+      <article-title>The Neurodata Without Borders ecosystem for neurophysiological data science</article-title>
+      <source>eLife</source>
+      <publisher-name>eLife Sciences Publications, Ltd</publisher-name>
+      <year iso-8601-date="2022-10-04">2022</year><month>10</month><day>04</day>
+      <date-in-citation content-type="access-date"><year iso-8601-date="2023-05-30">2023</year><month>05</month><day>30</day></date-in-citation>
+      <volume>11</volume>
+      <issn>2050-084X</issn>
+      <uri>https://doi.org/10.7554/eLife.78362</uri>
+      <pub-id pub-id-type="doi">10.7554/eLife.78362</pub-id>
+      <fpage>e78362</fpage>
+      <lpage></lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-smithPEP557Data2017">
+    <element-citation publication-type="report">
+      <person-group person-group-type="author">
+        <name><surname>Smith</surname><given-names>Eric V.</given-names></name>
+      </person-group>
+      <article-title>Data classes</article-title>
+      <publisher-name>Python Software Foundation</publisher-name>
+      <year iso-8601-date="2017-06-02">2017</year><month>06</month><day>02</day>
+      <date-in-citation content-type="access-date"><year iso-8601-date="2026-06-10">2026</year><month>06</month><day>10</day></date-in-citation>
+      <uri>https://peps.python.org/pep-0557/</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-trittHDMFHierarchicalData2019">
+    <element-citation publication-type="paper-conference">
+      <person-group person-group-type="author">
+        <name><surname>Tritt</surname><given-names>Andrew J.</given-names></name>
+        <name><surname>Rübel</surname><given-names>Oliver</given-names></name>
+        <name><surname>Dichter</surname><given-names>Benjamin</given-names></name>
+        <name><surname>Ly</surname><given-names>Ryan</given-names></name>
+        <name><surname>Kang</surname><given-names>Donghe</given-names></name>
+        <name><surname>Chang</surname><given-names>Edward F.</given-names></name>
+        <name><surname>Frank</surname><given-names>Loren M.</given-names></name>
+        <name><surname>Bouchard</surname><given-names>Kristofer</given-names></name>
+      </person-group>
+      <article-title>HDMF: Hierarchical data modeling framework for modern science data standards</article-title>
+      <source>2019 IEEE international conference on big data (big data)</source>
+      <publisher-name>IEEE</publisher-name>
+      <year iso-8601-date="2019-12">2019</year><month>12</month>
+      <date-in-citation content-type="access-date"><year iso-8601-date="2026-06-10">2026</year><month>06</month><day>10</day></date-in-citation>
+      <uri>https://ieeexplore.ieee.org/abstract/document/9005648</uri>
+      <pub-id pub-id-type="doi">10.1109/BigData47090.2019.9005648</pub-id>
+      <fpage>165</fpage>
+      <lpage>179</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-vanrossumPEP484Type2014">
+    <element-citation publication-type="report">
+      <person-group person-group-type="author">
+        <name><surname>van Rossum</surname><given-names>Guido</given-names></name>
+        <name><surname>Lehtosalo</surname><given-names>Jukka</given-names></name>
+        <name><surname>Langa</surname><given-names>Łukasz</given-names></name>
+      </person-group>
+      <article-title>Type hints</article-title>
+      <publisher-name>Python Software Foundation</publisher-name>
+      <year iso-8601-date="2014-09-29">2014</year><month>09</month><day>29</day>
+      <date-in-citation content-type="access-date"><year iso-8601-date="2026-06-10">2026</year><month>06</month><day>10</day></date-in-citation>
+      <uri>https://peps.python.org/pep-0484/</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-wilkinsonFAIRGuidingPrinciples2016">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Wilkinson</surname><given-names>Mark D.</given-names></name>
+        <name><surname>Dumontier</surname><given-names>Michel</given-names></name>
+        <name><surname>Aalbersberg</surname><given-names>IJsbrand Jan</given-names></name>
+        <name><surname>Appleton</surname><given-names>Gabrielle</given-names></name>
+        <name><surname>Axton</surname><given-names>Myles</given-names></name>
+        <name><surname>Baak</surname><given-names>Arie</given-names></name>
+        <name><surname>Blomberg</surname><given-names>Niklas</given-names></name>
+        <name><surname>Boiten</surname><given-names>Jan-Willem</given-names></name>
+        <name><surname>da Silva Santos</surname><given-names>Luiz Bonino</given-names></name>
+        <name><surname>Bourne</surname><given-names>Philip E.</given-names></name>
+        <name><surname>Bouwman</surname><given-names>Jildau</given-names></name>
+        <name><surname>Brookes</surname><given-names>Anthony J.</given-names></name>
+        <name><surname>Clark</surname><given-names>Tim</given-names></name>
+        <name><surname>Crosas</surname><given-names>Mercè</given-names></name>
+        <name><surname>Dillo</surname><given-names>Ingrid</given-names></name>
+        <name><surname>Dumon</surname><given-names>Olivier</given-names></name>
+        <name><surname>Edmunds</surname><given-names>Scott</given-names></name>
+        <name><surname>Evelo</surname><given-names>Chris T.</given-names></name>
+        <name><surname>Finkers</surname><given-names>Richard</given-names></name>
+        <name><surname>Gonzalez-Beltran</surname><given-names>Alejandra</given-names></name>
+        <name><surname>Gray</surname><given-names>Alasdair J. G.</given-names></name>
+        <name><surname>Groth</surname><given-names>Paul</given-names></name>
+        <name><surname>Goble</surname><given-names>Carole</given-names></name>
+        <name><surname>Grethe</surname><given-names>Jeffrey S.</given-names></name>
+        <name><surname>Heringa</surname><given-names>Jaap</given-names></name>
+        <name><surname>’t Hoen</surname><given-names>Peter A. C.</given-names></name>
+        <name><surname>Hooft</surname><given-names>Rob</given-names></name>
+        <name><surname>Kuhn</surname><given-names>Tobias</given-names></name>
+        <name><surname>Kok</surname><given-names>Ruben</given-names></name>
+        <name><surname>Kok</surname><given-names>Joost</given-names></name>
+        <name><surname>Lusher</surname><given-names>Scott J.</given-names></name>
+        <name><surname>Martone</surname><given-names>Maryann E.</given-names></name>
+        <name><surname>Mons</surname><given-names>Albert</given-names></name>
+        <name><surname>Packer</surname><given-names>Abel L.</given-names></name>
+        <name><surname>Persson</surname><given-names>Bengt</given-names></name>
+        <name><surname>Rocca-Serra</surname><given-names>Philippe</given-names></name>
+        <name><surname>Roos</surname><given-names>Marco</given-names></name>
+        <name><surname>van Schaik</surname><given-names>Rene</given-names></name>
+        <name><surname>Sansone</surname><given-names>Susanna-Assunta</given-names></name>
+        <name><surname>Schultes</surname><given-names>Erik</given-names></name>
+        <name><surname>Sengstag</surname><given-names>Thierry</given-names></name>
+        <name><surname>Slater</surname><given-names>Ted</given-names></name>
+        <name><surname>Strawn</surname><given-names>George</given-names></name>
+        <name><surname>Swertz</surname><given-names>Morris A.</given-names></name>
+        <name><surname>Thompson</surname><given-names>Mark</given-names></name>
+        <name><surname>van der Lei</surname><given-names>Johan</given-names></name>
+        <name><surname>van Mulligen</surname><given-names>Erik</given-names></name>
+        <name><surname>Velterop</surname><given-names>Jan</given-names></name>
+        <name><surname>Waagmeester</surname><given-names>Andra</given-names></name>
+        <name><surname>Wittenburg</surname><given-names>Peter</given-names></name>
+        <name><surname>Wolstencroft</surname><given-names>Katherine</given-names></name>
+        <name><surname>Zhao</surname><given-names>Jun</given-names></name>
+        <name><surname>Mons</surname><given-names>Barend</given-names></name>
+      </person-group>
+      <article-title>The FAIR guiding principles for scientific data management and stewardship</article-title>
+      <source>Scientific Data</source>
+      <year iso-8601-date="2016-03-15">2016</year><month>03</month><day>15</day>
+      <date-in-citation content-type="access-date"><year iso-8601-date="2026-06-09">2026</year><month>06</month><day>09</day></date-in-citation>
+      <volume>3</volume>
+      <issue>1</issue>
+      <issn>2052-4463</issn>
+      <uri>https://www.nature.com/articles/sdata201618</uri>
+      <pub-id pub-id-type="doi">10.1038/sdata.2016.18</pub-id>
+      <fpage>160018</fpage>
+      <lpage></lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-kidgerJaxtyping2022">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <name><surname>Kidger</surname><given-names>Patrick</given-names></name>
+      </person-group>
+      <article-title>jaxtyping</article-title>
+      <year iso-8601-date="2022-07-01">2022</year><month>07</month><day>01</day>
+      <date-in-citation content-type="access-date"><year iso-8601-date="2026-10-09">2026</year><month>10</month><day>09</day></date-in-citation>
+      <uri>https://github.com/patrick-kidger/jaxtyping</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-gronholmTypeguard2015">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <name><surname>Grönholm</surname><given-names>Alex</given-names></name>
+      </person-group>
+      <article-title>typeguard</article-title>
+      <year iso-8601-date="2015-12-28">2015</year><month>12</month><day>28</day>
+      <date-in-citation content-type="access-date"><year iso-8601-date="2026-10-09">2026</year><month>10</month><day>09</day></date-in-citation>
+      <uri>https://github.com/agronholm/typeguard</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-tartanogluPydanticNumpy2022">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <name><surname>Tartanoglu</surname><given-names>Can H.</given-names></name>
+        <name><surname>Heindl</surname><given-names>Christoph</given-names></name>
+      </person-group>
+      <article-title>pydantic-numpy</article-title>
+      <year iso-8601-date="2022-03-24">2022</year><month>03</month><day>24</day>
+      <date-in-citation content-type="access-date"><year iso-8601-date="2026-10-09">2026</year><month>10</month><day>09</day></date-in-citation>
+      <uri>https://github.com/caniko/pydantic-numpy/</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-lehtosaloMypyOptionalStatic2012">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <name><surname>Lehtosalo</surname><given-names>Jukka</given-names></name>
+        <string-name>Mypy Contributors</string-name>
+      </person-group>
+      <article-title>mypy: Optional static typing for Python</article-title>
+      <year iso-8601-date="2012">2012</year>
+      <date-in-citation content-type="access-date"><year iso-8601-date="2026-11-16">2026</year><month>11</month><day>16</day></date-in-citation>
+      <uri>https://github.com/python/mypy</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-hdfgroupHierarchicalDataFormat2026">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <string-name>The HDF Group</string-name>
+      </person-group>
+      <article-title>Hierarchical Data Format, version 5</article-title>
+      <publisher-name>Zenodo</publisher-name>
+      <year iso-8601-date="2026-07-31">2026</year><month>07</month><day>31</day>
+      <date-in-citation content-type="access-date"><year iso-8601-date="2026-11-16">2026</year><month>11</month><day>16</day></date-in-citation>
+      <uri>https://github.com/HDFGroup/hdf5</uri>
+      <pub-id pub-id-type="doi">10.5281/zenodo.17808558</pub-id>
+    </element-citation>
+  </ref>
+  <ref id="ref-hoyerXarrayNDLabeled2017">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Hoyer</surname><given-names>Stephan</given-names></name>
+        <name><surname>Hamman</surname><given-names>Joseph</given-names></name>
+      </person-group>
+      <article-title>xarray: N-D labeled arrays and datasets in Python</article-title>
+      <source>Journal of Open Research Software</source>
+      <year iso-8601-date="2017-04-05">2017</year><month>04</month><day>05</day>
+      <date-in-citation content-type="access-date"><year iso-8601-date="2026-11-16">2026</year><month>11</month><day>16</day></date-in-citation>
+      <volume>5</volume>
+      <issue>1</issue>
+      <uri>https://doi.org/10.5334/jors.148</uri>
+      <pub-id pub-id-type="doi">10.5334/jors.148</pub-id>
+      <fpage>10</fpage>
+      <lpage></lpage>
+    </element-citation>
+  </ref>
+</ref-list>
+<fn-group>
+  <fn id="fn1">
+    <label>1</label><p>See also the predecessor
+    <monospace>numpy-stubs</monospace>
+    (<xref alt="NumPy Developers, 2017" rid="ref-numpyNumpystubs2017" ref-type="bibr">NumPy
+    Developers, 2017</xref>) and the experimental
+    <ext-link ext-link-type="uri" xlink:href="https://github.com/numpy/numtype">numtype</ext-link>
+    (<xref alt="Hammudoglu, 2025" rid="ref-numpyNumtype2025" ref-type="bibr">Hammudoglu,
+    2025</xref>).</p>
+  </fn>
+  <fn id="fn2">
+    <label>2</label><p>As of writing, <monospace>nptyping</monospace> is
+    unmaintained, without update since February 2023.</p>
+  </fn>
+  <fn id="fn3">
+    <label>3</label><p>If you maintain an array spec library for Python,
+    please contact us and we will link to you from our docs!</p>
+  </fn>
+  <fn id="fn4">
+    <label>4</label><p>Pydantic is a required dependency, but the
+    annotations can be used outside of Pydantic models</p>
+  </fn>
+  <fn id="fn5">
+    <label>5</label><p>All examples are abbreviated and formatted for
+    clarity.</p>
+  </fn>
+  <fn id="fn6">
+    <label>6</label><p>See also
+    <ext-link ext-link-type="uri" xlink:href="https://github.com/NeurodataWithoutBorders/lindi">LINDI</ext-link>
+    (<xref alt="Magland et al., 2024" rid="ref-neurodatawithoutbordersLindi2024" ref-type="bibr">Magland
+    et al., 2024</xref>), an overlay for addressing streaming data needs
+    with HTTP range requests.</p>
+  </fn>
+</fn-group>
+</back>
+</article>
