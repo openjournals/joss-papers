@@ -1,0 +1,875 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!DOCTYPE article PUBLIC "-//NLM//DTD JATS (Z39.96) Journal Publishing DTD v1.2 20190208//EN"
+                  "JATS-publishing1.dtd">
+<article xmlns:mml="http://www.w3.org/1998/Math/MathML" xmlns:xlink="http://www.w3.org/1999/xlink" dtd-version="1.2" article-type="other">
+<front>
+<journal-meta>
+<journal-id></journal-id>
+<journal-title-group>
+<journal-title>Journal of Open Source Software</journal-title>
+<abbrev-journal-title>JOSS</abbrev-journal-title>
+</journal-title-group>
+<issn publication-format="electronic">2475-9066</issn>
+<publisher>
+<publisher-name>Open Journals</publisher-name>
+</publisher>
+</journal-meta>
+<article-meta>
+<article-id pub-id-type="publisher-id">11535</article-id>
+<article-id pub-id-type="doi">10.21105/joss.11535</article-id>
+<title-group>
+<article-title>asdex: Automatic Sparse Differentiation in
+JAX</article-title>
+</title-group>
+<contrib-group>
+<contrib contrib-type="author" corresp="yes">
+<contrib-id contrib-id-type="orcid">https://orcid.org/0009-0009-5977-301X</contrib-id>
+<name>
+<surname>Hill</surname>
+<given-names>Adrian</given-names>
+</name>
+<email>hill@tu-berlin.de</email>
+<xref ref-type="aff" rid="aff-1"/>
+<xref ref-type="aff" rid="aff-2"/>
+<xref ref-type="corresp" rid="cor-1"><sup>*</sup></xref>
+</contrib>
+<contrib contrib-type="author">
+<contrib-id contrib-id-type="orcid">https://orcid.org/0000-0003-4866-1687</contrib-id>
+<name>
+<surname>Dalle</surname>
+<given-names>Guillaume</given-names>
+</name>
+<xref ref-type="aff" rid="aff-3"/>
+</contrib>
+<aff id="aff-1">
+<institution-wrap>
+<institution>BIFOLD – Berlin Institute for the Foundations of Learning
+and Data, Berlin, Germany</institution>
+</institution-wrap>
+</aff>
+<aff id="aff-2">
+<institution-wrap>
+<institution>Machine Learning Group, Technical University of Berlin,
+Berlin, Germany</institution>
+</institution-wrap>
+</aff>
+<aff id="aff-3">
+<institution-wrap>
+<institution>LVMT, ENPC, Institut Polytechnique de Paris, Univ Gustave
+Eiffel, Marne-la-Vallée, France</institution>
+</institution-wrap>
+</aff>
+</contrib-group>
+<author-notes>
+<corresp id="cor-1">* E-mail: <email>hill@tu-berlin.de</email></corresp>
+</author-notes>
+<pub-date date-type="pub" publication-format="electronic" iso-8601-date="2026-10-08">
+<day>8</day>
+<month>10</month>
+<year>2026</year>
+</pub-date>
+<volume>11</volume>
+<issue>128</issue>
+<fpage>11535</fpage>
+<permissions>
+<copyright-statement>Authors of papers retain copyright and release the
+work under a Creative Commons Attribution 4.0 International License (CC
+BY 4.0)</copyright-statement>
+<copyright-year>2026</copyright-year>
+<copyright-holder>The article authors</copyright-holder>
+<license license-type="open-access" xlink:href="https://creativecommons.org/licenses/by/4.0/">
+<license-p>Authors of papers retain copyright and release the work under
+a Creative Commons Attribution 4.0 International License (CC BY
+4.0)</license-p>
+</license>
+</permissions>
+<kwd-group kwd-group-type="author">
+<kwd>Python</kwd>
+<kwd>JAX</kwd>
+<kwd>automatic differentiation</kwd>
+<kwd>algorithmic differentiation</kwd>
+<kwd>automatic sparse differentiation</kwd>
+<kwd>sparsity pattern detection</kwd>
+<kwd>graph coloring</kwd>
+<kwd>sparsity</kwd>
+<kwd>sparse matrices</kwd>
+<kwd>Jacobians</kwd>
+<kwd>Hessians</kwd>
+<kwd>machine learning</kwd>
+<kwd>scientific computing</kwd>
+</kwd-group>
+</article-meta>
+</front>
+<body>
+<sec id="summary">
+  <title>Summary</title>
+  <p>Many tasks in scientific computing and machine learning require the
+  Jacobian or Hessian matrix of a function. Automatic differentiation
+  (AD) computes these derivatives to machine precision
+  (<xref alt="Baydin et al., 2018" rid="ref-baydin2018ad_survey" ref-type="bibr">Baydin
+  et al., 2018</xref>;
+  <xref alt="Blondel &amp; Roulet, 2026" rid="ref-blondel2026book" ref-type="bibr">Blondel
+  &amp; Roulet, 2026</xref>;
+  <xref alt="Griewank &amp; Walther, 2008" rid="ref-griewank2008book" ref-type="bibr">Griewank
+  &amp; Walther, 2008</xref>), but materializing a dense
+  <inline-formula><alternatives>
+  <tex-math><![CDATA[m \times n]]></tex-math>
+  <mml:math display="inline" xmlns:mml="http://www.w3.org/1998/Math/MathML"><mml:mrow><mml:mi>m</mml:mi><mml:mo>×</mml:mo><mml:mi>n</mml:mi></mml:mrow></mml:math></alternatives></inline-formula>
+  Jacobian requires <inline-formula><alternatives>
+  <tex-math><![CDATA[n]]></tex-math>
+  <mml:math display="inline" xmlns:mml="http://www.w3.org/1998/Math/MathML"><mml:mi>n</mml:mi></mml:math></alternatives></inline-formula>
+  forward-mode or <inline-formula><alternatives>
+  <tex-math><![CDATA[m]]></tex-math>
+  <mml:math display="inline" xmlns:mml="http://www.w3.org/1998/Math/MathML"><mml:mi>m</mml:mi></mml:math></alternatives></inline-formula>
+  reverse-mode AD passes, one per column or row. For a large class of
+  functions, each output depends on only a few inputs, making the
+  derivative matrix <italic>sparse</italic>. Automatic sparse
+  differentiation (ASD) exploits this structure in four steps
+  (<xref alt="Hill et al., 2025" rid="ref-hill2025illustrated" ref-type="bibr">Hill
+  et al., 2025</xref>): <italic>detection</italic> of the input-agnostic
+  sparsity pattern, <italic>coloring</italic> of a graph to group
+  columns or rows that can share an AD pass, <italic>compressed
+  differentiation</italic> to compute a compressed derivative matrix
+  with one AD pass per color, and finally <italic>decompression</italic>
+  into the original sparsity pattern. The number of colors, and hence of
+  AD passes, is often independent of the problem dimension: a banded
+  Jacobian with <inline-formula><alternatives>
+  <tex-math><![CDATA[b]]></tex-math>
+  <mml:math display="inline" xmlns:mml="http://www.w3.org/1998/Math/MathML"><mml:mi>b</mml:mi></mml:math></alternatives></inline-formula>
+  contiguous bands, for instance, only ever requires
+  <inline-formula><alternatives>
+  <tex-math><![CDATA[b]]></tex-math>
+  <mml:math display="inline" xmlns:mml="http://www.w3.org/1998/Math/MathML"><mml:mi>b</mml:mi></mml:math></alternatives></inline-formula>
+  colors, regardless of its size.
+  <monospace>asdex</monospace><xref ref-type="fn" rid="fn1">1</xref>
+  offers the first standalone ASD toolkit in the popular JAX
+  (<xref alt="Bradbury et al., 2018" rid="ref-bradbury2018jax" ref-type="bibr">Bradbury
+  et al., 2018</xref>) ecosystem. With
+  <monospace>asdex.jacobian</monospace> and
+  <monospace>asdex.hessian</monospace>, it provides sparse drop-in
+  replacements for <monospace>jax.jacobian</monospace> and
+  <monospace>jax.hessian</monospace>.</p>
+</sec>
+<sec id="statement-of-need">
+  <title>Statement of need</title>
+  <p>Sparse derivative matrices arise in nonlinear systems of equations,
+  second-order optimization algorithms, sensitivity analysis, and many
+  other applications. The target audience for
+  <monospace>asdex</monospace> is researchers and practitioners in
+  scientific machine learning who wish to leverage JAX’s performance,
+  JIT compilation, and accelerator support.</p>
+  <p>JAX’s built-in <monospace>jacfwd</monospace>,
+  <monospace>jacrev</monospace>, and <monospace>hessian</monospace>
+  functions materialize <italic>dense</italic> derivative matrices,
+  performing one AD pass per input or output dimension. This standard
+  approach quickly hits two main limitations: a <italic>memory</italic>
+  bottleneck, if the dense matrix is too large to store, and a high
+  <italic>computational</italic> cost, as the number of AD passes scales
+  with the matrix dimension. Computing a sparse Jacobian
+  (<xref alt="Curtis et al., 1974" rid="ref-curtis1974sparse_jacobian" ref-type="bibr">Curtis
+  et al., 1974</xref>) or Hessian
+  (<xref alt="Coleman &amp; Moré, 1984" rid="ref-coleman1984hessian" ref-type="bibr">Coleman
+  &amp; Moré, 1984</xref>;
+  <xref alt="Powell &amp; Toint, 1979" rid="ref-powell1979hessian" ref-type="bibr">Powell
+  &amp; Toint, 1979</xref>) with ASD alleviates both of these hurdles by
+  combining more efficient matrix storage with a faster way to fill it.
+  See Gebremedhin et al.
+  (<xref alt="2005" rid="ref-gebremedhin2005what_color" ref-type="bibr">2005</xref>)
+  and Griewank &amp; Walther
+  (<xref alt="2008, Chapter 8" rid="ref-griewank2008book" ref-type="bibr">2008,
+  Chapter 8</xref>) for thorough reviews of this topic.</p>
+</sec>
+<sec id="state-of-the-field">
+  <title>State of the field</title>
+  <p>ASD initially matured in low-level programming languages such as
+  Fortran and C++, but we restrict our review to high-level languages,
+  which machine learning research favors for the rapid prototyping
+  workflows they enable.</p>
+  <p>A general-purpose ASD implementation in a high-level, open-source
+  language recently appeared in Julia
+  (<xref alt="Bezanson et al., 2017" rid="ref-bezanson2017julia" ref-type="bibr">Bezanson
+  et al., 2017</xref>), through the combination of
+  <monospace>DifferentiationInterface.jl</monospace>
+  (<xref alt="Dalle &amp; Hill, 2026" rid="ref-dalle2025di_paper" ref-type="bibr">Dalle
+  &amp; Hill, 2026</xref>),
+  <monospace>SparseConnectivityTracer.jl</monospace>
+  (<xref alt="Hill &amp; Dalle, 2025" rid="ref-hill2025sct_paper" ref-type="bibr">Hill
+  &amp; Dalle, 2025</xref>) for sparsity pattern detection, and
+  <monospace>SparseMatrixColorings.jl</monospace> (SMC)
+  (<xref alt="Montoison et al., 2025" rid="ref-montoison2025revisiting_coloring" ref-type="bibr">Montoison
+  et al., 2025</xref>) for coloring. These packages, to which the
+  present authors contributed, now serve as core sparse differentiation
+  infrastructure for downstream software such as
+  <monospace>NonlinearSolve.jl</monospace>
+  (<xref alt="Pal et al., 2026" rid="ref-pal2026nonlinearsolve" ref-type="bibr">Pal
+  et al., 2026</xref>). The speedups ASD enables are documented, e.g.,
+  in Hill &amp; Dalle
+  (<xref alt="2025" rid="ref-hill2025sct_paper" ref-type="bibr">2025</xref>,
+  Table 4): the Jacobian of a discretized Brusselator PDE with 73,728
+  inputs and outputs requires only 10 colors, so once detection and
+  coloring are prepared, ASD computes it about 7,300 times faster than
+  standard AD.</p>
+  <p>No general-purpose equivalent exists for JAX, although there are a
+  few prototypes. We list them in the table below with their main
+  features, using the following shortcuts: “D1/D2” for
+  “distance-1/distance-2”, “IG/BG/AG” for
+  “intersection/bipartite/adjacency graph” (see Gebremedhin et al.
+  (<xref alt="2005" rid="ref-gebremedhin2005what_color" ref-type="bibr">2005</xref>)
+  for definitions).</p>
+  <table-wrap>
+    <table>
+      <colgroup>
+        <col width="25%" />
+        <col width="25%" />
+        <col width="49%" />
+      </colgroup>
+      <thead>
+        <tr>
+          <th>Package</th>
+          <th>Sparsity detection</th>
+          <th>Coloring</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><monospace>sparsejac</monospace><xref ref-type="fn" rid="fn2">2</xref></td>
+          <td>None</td>
+          <td>D1 on IG (from <monospace>networkx</monospace>)</td>
+        </tr>
+        <tr>
+          <td><monospace>sparsediffax</monospace><xref ref-type="fn" rid="fn3">3</xref></td>
+          <td>None</td>
+          <td>D2 on BG &amp; star on AG (from SMC)</td>
+        </tr>
+        <tr>
+          <td><monospace>jax-nansparse</monospace><xref ref-type="fn" rid="fn4">4</xref></td>
+          <td><monospace>NaN</monospace> tracing</td>
+          <td>None</td>
+        </tr>
+        <tr>
+          <td><monospace>jax2sympy</monospace><xref ref-type="fn" rid="fn5">5</xref></td>
+          <td><monospace>jaxpr</monospace> symbolic conversion</td>
+          <td>None</td>
+        </tr>
+        <tr>
+          <td><monospace>asdex</monospace></td>
+          <td><monospace>jaxpr</monospace> tracing</td>
+          <td>D2 on BG &amp; star on AG (based on SMC)</td>
+        </tr>
+      </tbody>
+    </table>
+  </table-wrap>
+  <p>A <monospace>jaxpr</monospace>-based approach to sparsity pattern
+  detection has been outlined by Simpson
+  (<xref alt="2024" rid="ref-simpson2024sparse_jax_blog" ref-type="bibr">2024</xref>).
+  Parts of the ASD pipeline have also been reimplemented internally by
+  application-specific libraries. The sparse linear solver
+  <monospace>JAX-AMG</monospace><xref ref-type="fn" rid="fn6">6</xref>
+  (<xref alt="Liu et al., 2026" rid="ref-liu2026jax_amg" ref-type="bibr">Liu
+  et al., 2026</xref>) combines <monospace>jaxpr</monospace>-based
+  sparsity detection with a parallel greedy distance-1 coloring, while
+  the finite element framework
+  <monospace>tatva</monospace><xref ref-type="fn" rid="fn7">7</xref>
+  (<xref alt="Pundir et al., 2026" rid="ref-pundir2026tatva" ref-type="bibr">Pundir
+  et al., 2026</xref>) pairs <monospace>jaxpr</monospace>-based
+  detection with greedy distance-2 coloring from its companion package
+  <monospace>tatva-coloring</monospace>.</p>
+  <p>We built <monospace>asdex</monospace> rather than contributing to
+  the general-purpose packages above because none of them combined the
+  “proper” sparsity detection paradigm (<monospace>jaxpr</monospace>
+  tracing, which <monospace>asdex</monospace> implements) with the
+  state-of-the-art coloring techniques (distance-2 and star colorings).
+  In addition, unlike <monospace>sparsejac</monospace> and
+  <monospace>sparsediffax</monospace> which were designed as research
+  prototypes, <monospace>asdex</monospace> comes with extensive
+  documentation, a comprehensive test suite and a generic API that
+  preserves a lot of JAX’s flexibility (see below). In other words, we
+  built it to become a production-ready sparse differentiation toolbox
+  which doesn’t rely on any Julia runtime. Additionally, many of the
+  alternatives listed above were made public only recently (we became
+  aware of the concurrent works <monospace>JAX-AMG</monospace> and
+  <monospace>tatva</monospace> as we were writing up this paper).</p>
+</sec>
+<sec id="software-design">
+  <title>Software design</title>
+  <sec id="core-features">
+    <title>Core features</title>
+    <p><monospace>asdex</monospace> mirrors the main stages of ASD as
+    distinct, composable components.</p>
+    <p><bold>Sparsity detection.</bold> <monospace>asdex</monospace>
+    performs abstract interpretation on a
+    <monospace>jaxpr</monospace><xref ref-type="fn" rid="fn8">8</xref>
+    (short for <italic>JAX expression</italic>), JAX’s intermediate
+    representation of a function. Abstract interpretation propagates
+    index sets through each <monospace>jaxpr</monospace> primitive to
+    determine which inputs influence which outputs, yielding a
+    conservative pattern that may contain false positives but never
+    misses a nonzero. Working at the <monospace>jaxpr</monospace> level,
+    the detector reuses JAX’s own program representation and naturally
+    handles functions built from arbitrary JAX
+    primitives.<xref ref-type="fn" rid="fn9">9</xref> It also makes
+    second-order detection free: because
+    <monospace>jax.grad(f)</monospace> produces an ordinary JAX function
+    with a <monospace>jaxpr</monospace> of its own, and the Hessian of a
+    scalar-valued function <monospace>f</monospace> is the Jacobian of
+    its gradient, <monospace>asdex</monospace> obtains Hessian patterns
+    by applying the same first-order detector to
+    <monospace>jax.grad(f)</monospace>, with no separate second-order
+    detector to implement or maintain.</p>
+    <p><bold>Coloring.</bold> The detected pattern gives rise to a graph
+    coloring problem, which <monospace>asdex</monospace> solves
+    approximately using standard greedy algorithms. For Jacobians, a
+    distance-2 coloring of a bipartite row-column graph partitions
+    columns (forward mode) or rows (reverse mode) into structurally
+    orthogonal groups (with no overlapping nonzeros)
+    (<xref alt="Gebremedhin et al., 2005" rid="ref-gebremedhin2005what_color" ref-type="bibr">Gebremedhin
+    et al., 2005</xref>). By default, <monospace>asdex</monospace> picks
+    whichever mode requires fewer colors. For Hessians, a star coloring
+    exploits the symmetry of the matrix to further reduce the number of
+    colors
+    (<xref alt="Gebremedhin et al., 2007" rid="ref-gebremedhin2007acyclic_star" ref-type="bibr">Gebremedhin
+    et al., 2007</xref>). In both cases, the resulting groups are
+    encoded in a seed matrix.</p>
+    <p><bold>Compressed differentiation and decompression.</bold> The
+    compressed matrix stems from parallelized
+    (<monospace>jax.vmap</monospace>-ed<xref ref-type="fn" rid="fn10">10</xref>)
+    Jacobian-vector or vector-Jacobian products, evaluated against the
+    seed matrix. All nonzero coefficients are obtained in this way and
+    then efficiently scattered back into the original sparse format
+    required for the Jacobian or Hessian.</p>
+  </sec>
+  <sec id="performance-and-interface">
+    <title>Performance and interface</title>
+    <p><bold>Preparation.</bold> A central design choice separates
+    one-time <italic>preparation</italic> (detection and coloring, which
+    depend on input shapes but not values) from repeated
+    <italic>evaluation</italic> (compressed differentiation and
+    decompression) of the sparse derivative. In an iterative solver or a
+    training loop, preparation is amortized, and only the cheap
+    compressed AD pass is repeated, echoing the preparation mechanism of
+    <monospace>DifferentiationInterface.jl</monospace>
+    (<xref alt="Dalle &amp; Hill, 2026" rid="ref-dalle2025di_paper" ref-type="bibr">Dalle
+    &amp; Hill, 2026</xref>). While detection and coloring are not JAX
+    transformations themselves, the prepared derivative function they
+    produce is an ordinary JAX function, so it composes with
+    <monospace>jax.jit</monospace> and <monospace>jax.vmap</monospace>
+    and runs on CPU, GPU, and TPU backends.</p>
+    <p>The API deliberately stays close to JAX’s own and matches its
+    semantics: where a dense Jacobian is written as
+    <monospace>jax.jacobian(f)</monospace>,
+    <monospace>asdex.jacobian(f, x)</monospace> differs in only two
+    aspects:</p>
+    <list list-type="bullet">
+      <list-item>
+        <p>it takes a sample input <monospace>x</monospace> for
+        preparation</p>
+      </list-item>
+      <list-item>
+        <p>it returns a function computing a sparse matrix (defaulting
+        to JAX’s <monospace>BCOO</monospace> format)</p>
+      </list-item>
+    </list>
+    <code language="python">import jax
+import asdex
+
+def f(x):
+    return (x[1:] - x[:-1]) ** 2
+
+x = jax.numpy.zeros(1000)
+# Preparation: detect sparsity &amp; color, return jit-able function
+jac_fn = jax.jit(asdex.jacobian(f, x))
+# Evaluation: cheap compressed AD passes and decompression
+J = jac_fn(x)</code>
+    <p>Beyond this core, <monospace>asdex</monospace> mirrors the
+    breadth of JAX’s derivative API. Like JAX’s own transformations, it
+    accepts arbitrary <monospace>PyTree</monospace> inputs and outputs
+    rather than only flat vectors. Multiple arguments (with the
+    <monospace>argnums</monospace> keyword, enabling partial
+    differentiation) and auxiliary outputs (with the
+    <monospace>has_aux</monospace> keyword) are supported as well. Users
+    can further supply known sparsity patterns, reuse colorings across
+    sessions, limit their memory usage, and decompress results into the
+    dense and sparse formats of their choice, including those from
+    <monospace>jax.experimental.sparse</monospace>,
+    <monospace>numpy</monospace>, and
+    <monospace>scipy.sparse</monospace>. The package is developed openly
+    under the MIT license. Its documentation spans a tutorial, how-to
+    guides, an API reference, a contributor’s guide, and continuously
+    published benchmarks tracking detection, coloring, and evaluation
+    performance.</p>
+  </sec>
+</sec>
+<sec id="research-impact-statement">
+  <title>Research impact statement</title>
+  <p><monospace>asdex</monospace> was inspired by JAX issue
+  #1032<xref ref-type="fn" rid="fn11">11</xref>, a feature request for
+  sparse Jacobian and Hessian support, which has remained open since
+  2019. This issue centralizes most of the related discussions and shows
+  that there is sustained interest in such a feature in the JAX
+  ecosystem. As for <monospace>asdex</monospace> itself, it has already
+  been applied to accelerate the computation of Hessians in machine
+  learning interatomic potentials
+  (<xref alt="Langer et al., 2026" rid="ref-langer2026truncated" ref-type="bibr">Langer
+  et al., 2026</xref>) and of Jacobians for the Gauss-Newton training of
+  physics-informed neural networks
+  (<xref alt="Korolev et al., 2026" rid="ref-korolev2026block_sparse_gn" ref-type="bibr">Korolev
+  et al., 2026</xref>). It has also been adopted across scientific
+  computing domains: it is a dependency of the numerical linear algebra
+  package
+  <monospace>splineax</monospace><xref ref-type="fn" rid="fn12">12</xref>,
+  a sparsity-focused extension of the popular linear and least-squares
+  library <monospace>lineax</monospace>
+  (<xref alt="Rader et al., 2023" rid="ref-rader2023lineax" ref-type="bibr">Rader
+  et al., 2023</xref>), the finite element code
+  <monospace>feax</monospace><xref ref-type="fn" rid="fn13">13</xref>,
+  and the chemical process simulator <monospace>difflow</monospace>
+  (<xref alt="Kitchin, 2026a" rid="ref-kitchin2026difflow" ref-type="bibr">Kitchin,
+  2026a</xref>), while the interior-point solver
+  <monospace>POUNCE</monospace>
+  (<xref alt="Kitchin, 2026b" rid="ref-kitchin2026pounce" ref-type="bibr">Kitchin,
+  2026b</xref>) documents its use for nonlinear optimization.</p>
+</sec>
+<sec id="ai-usage-disclosure">
+  <title>AI usage disclosure</title>
+  <p>Generative AI tools (Anthropic’s Claude Opus 4.5 to 5.5 and Fable 5
+  models) were used in developing the <monospace>asdex</monospace>
+  software and writing this manuscript. All AI-generated code and text
+  were reviewed and verified by the authors. The design of
+  <monospace>asdex</monospace> is based directly on prior work by the
+  authors that was written without generative AI tools, namely the
+  peer-reviewed Julia packages
+  <monospace>DifferentiationInterface.jl</monospace>
+  (<xref alt="Dalle &amp; Hill, 2026" rid="ref-dalle2025di_paper" ref-type="bibr">Dalle
+  &amp; Hill, 2026</xref>) and
+  <monospace>SparseConnectivityTracer.jl</monospace>
+  (<xref alt="Hill &amp; Dalle, 2025" rid="ref-hill2025sct_paper" ref-type="bibr">Hill
+  &amp; Dalle, 2025</xref>), as well as
+  <monospace>SparseMatrixColorings.jl</monospace>
+  (<xref alt="Montoison et al., 2025" rid="ref-montoison2025revisiting_coloring" ref-type="bibr">Montoison
+  et al., 2025</xref>), from which it inherits its algorithmic
+  approach.</p>
+</sec>
+<sec id="acknowledgements">
+  <title>Acknowledgements</title>
+  <p>Adrian Hill gratefully acknowledges funding from the German Federal
+  Ministry for Research, Technology and Space under the grant BIFOLD26B.
+  We thank Alexis Montoison for his work on the Julia ASD ecosystem,
+  Marcel Langer and Denis Korolev for their feedback on
+  <monospace>asdex</monospace>, as well as Jonathan Brodrick, John
+  Viljoen and Johanna Hafner for productive discussions around JAX.</p>
+</sec>
+</body>
+<back>
+<ref-list>
+  <title></title>
+  <ref id="ref-baydin2018ad_survey">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Baydin</surname><given-names>Atilim Gunes</given-names></name>
+        <name><surname>Pearlmutter</surname><given-names>Barak A.</given-names></name>
+        <name><surname>Radul</surname><given-names>Alexey Andreyevich</given-names></name>
+        <name><surname>Siskind</surname><given-names>Jeffrey Mark</given-names></name>
+      </person-group>
+      <article-title>Automatic differentiation in machine learning: A survey</article-title>
+      <source>Journal of Machine Learning Research</source>
+      <year iso-8601-date="2018">2018</year>
+      <volume>18</volume>
+      <uri>https://jmlr.org/papers/v18/17-468.html</uri>
+      <fpage>153:1</fpage>
+      <lpage>153:43</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-bezanson2017julia">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Bezanson</surname><given-names>Jeff</given-names></name>
+        <name><surname>Edelman</surname><given-names>Alan</given-names></name>
+        <name><surname>Karpinski</surname><given-names>Stefan</given-names></name>
+        <name><surname>Shah</surname><given-names>Viral B.</given-names></name>
+      </person-group>
+      <article-title>Julia: A fresh approach to numerical computing</article-title>
+      <source>SIAM Review</source>
+      <year iso-8601-date="2017">2017</year>
+      <volume>59</volume>
+      <issue>1</issue>
+      <uri>https://doi.org/10.1137/141000671</uri>
+      <pub-id pub-id-type="doi">10.1137/141000671</pub-id>
+      <fpage>65</fpage>
+      <lpage>98</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-blondel2026book">
+    <element-citation>
+      <person-group person-group-type="author">
+        <name><surname>Blondel</surname><given-names>Mathieu</given-names></name>
+        <name><surname>Roulet</surname><given-names>Vincent</given-names></name>
+      </person-group>
+      <article-title>The elements of differentiable programming</article-title>
+      <publisher-name>Draft version 4, arXiv:2403.14606v4</publisher-name>
+      <year iso-8601-date="2026">2026</year>
+      <uri>https://arxiv.org/abs/2403.14606v4</uri>
+      <pub-id pub-id-type="doi">10.48550/arXiv.2403.14606</pub-id>
+    </element-citation>
+  </ref>
+  <ref id="ref-bradbury2018jax">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <name><surname>Bradbury</surname><given-names>James</given-names></name>
+        <name><surname>Frostig</surname><given-names>Roy</given-names></name>
+        <name><surname>Hawkins</surname><given-names>Peter</given-names></name>
+        <name><surname>Johnson</surname><given-names>Matthew James</given-names></name>
+        <name><surname>Katariya</surname><given-names>Yash</given-names></name>
+        <name><surname>Leary</surname><given-names>Chris</given-names></name>
+        <name><surname>Maclaurin</surname><given-names>Dougal</given-names></name>
+        <name><surname>Necula</surname><given-names>George</given-names></name>
+        <name><surname>Paszke</surname><given-names>Adam</given-names></name>
+        <name><surname>VanderPlas</surname><given-names>Jake</given-names></name>
+        <name><surname>Wanderman-Milne</surname><given-names>Skye</given-names></name>
+        <name><surname>Zhang</surname><given-names>Qiao</given-names></name>
+      </person-group>
+      <article-title>JAX: Composable transformations of Python+NumPy programs</article-title>
+      <year iso-8601-date="2018">2018</year>
+      <uri>https://github.com/jax-ml/jax</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-coleman1984hessian">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Coleman</surname><given-names>Thomas F.</given-names></name>
+        <name><surname>Moré</surname><given-names>Jorge J.</given-names></name>
+      </person-group>
+      <article-title>Estimation of sparse Hessian matrices and graph coloring problems</article-title>
+      <source>Mathematical Programming</source>
+      <year iso-8601-date="1984">1984</year>
+      <volume>28</volume>
+      <issue>3</issue>
+      <uri>https://doi.org/10.1007/BF02612334</uri>
+      <pub-id pub-id-type="doi">10.1007/BF02612334</pub-id>
+      <fpage>243</fpage>
+      <lpage>270</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-curtis1974sparse_jacobian">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Curtis</surname><given-names>A. R.</given-names></name>
+        <name><surname>Powell</surname><given-names>M. J. D.</given-names></name>
+        <name><surname>Reid</surname><given-names>J. K.</given-names></name>
+      </person-group>
+      <article-title>On the estimation of sparse Jacobian matrices</article-title>
+      <source>IMA Journal of Applied Mathematics</source>
+      <year iso-8601-date="1974-02">1974</year><month>02</month>
+      <volume>13</volume>
+      <issue>1</issue>
+      <uri>https://doi.org/10.1093/imamat/13.1.117</uri>
+      <pub-id pub-id-type="doi">10.1093/imamat/13.1.117</pub-id>
+      <fpage>117</fpage>
+      <lpage>119</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-dalle2025di_paper">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Dalle</surname><given-names>Guillaume</given-names></name>
+        <name><surname>Hill</surname><given-names>Adrian</given-names></name>
+      </person-group>
+      <article-title>A common interface for automatic differentiation</article-title>
+      <source>Journal of Machine Learning Research</source>
+      <year iso-8601-date="2026">2026</year>
+      <volume>27</volume>
+      <uri>https://jmlr.org/papers/v27/25-1024.html</uri>
+      <fpage>25:1</fpage>
+      <lpage>25:13</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-gebremedhin2005what_color">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Gebremedhin</surname><given-names>Assefaw Hadish</given-names></name>
+        <name><surname>Manne</surname><given-names>Fredrik</given-names></name>
+        <name><surname>Pothen</surname><given-names>Alex</given-names></name>
+      </person-group>
+      <article-title>What color is your Jacobian? Graph coloring for computing derivatives</article-title>
+      <source>SIAM Review</source>
+      <year iso-8601-date="2005">2005</year>
+      <volume>47</volume>
+      <issue>4</issue>
+      <uri>https://doi.org/10.1137/S0036144504444711</uri>
+      <pub-id pub-id-type="doi">10.1137/s0036144504444711</pub-id>
+      <fpage>629</fpage>
+      <lpage>705</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-gebremedhin2007acyclic_star">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Gebremedhin</surname><given-names>Assefaw Hadish</given-names></name>
+        <name><surname>Tarafdar</surname><given-names>Arijit</given-names></name>
+        <name><surname>Manne</surname><given-names>Fredrik</given-names></name>
+        <name><surname>Pothen</surname><given-names>Alex</given-names></name>
+      </person-group>
+      <article-title>New acyclic and star coloring algorithms with application to computing Hessians</article-title>
+      <source>SIAM Journal on Scientific Computing</source>
+      <year iso-8601-date="2007">2007</year>
+      <volume>29</volume>
+      <issue>3</issue>
+      <uri>https://doi.org/10.1137/050639879</uri>
+      <pub-id pub-id-type="doi">10.1137/050639879</pub-id>
+      <fpage>1042</fpage>
+      <lpage>1072</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-griewank2008book">
+    <element-citation publication-type="book">
+      <person-group person-group-type="author">
+        <name><surname>Griewank</surname><given-names>Andreas</given-names></name>
+        <name><surname>Walther</surname><given-names>Andrea</given-names></name>
+      </person-group>
+      <source>Evaluating derivatives: Principles and techniques of algorithmic differentiation</source>
+      <publisher-name>Society for Industrial and Applied Mathematics</publisher-name>
+      <publisher-loc>Philadelphia, PA</publisher-loc>
+      <year iso-8601-date="2008">2008</year>
+      <edition>2</edition>
+      <uri>https://epubs.siam.org/doi/book/10.1137/1.9780898717761</uri>
+      <pub-id pub-id-type="doi">10.1137/1.9780898717761</pub-id>
+    </element-citation>
+  </ref>
+  <ref id="ref-hill2025illustrated">
+    <element-citation publication-type="paper-conference">
+      <person-group person-group-type="author">
+        <name><surname>Hill</surname><given-names>Adrian</given-names></name>
+        <name><surname>Dalle</surname><given-names>Guillaume</given-names></name>
+        <name><surname>Montoison</surname><given-names>Alexis</given-names></name>
+      </person-group>
+      <article-title>An illustrated guide to automatic sparse differentiation</article-title>
+      <source>The fourth blogpost track at ICLR 2025</source>
+      <year iso-8601-date="2025">2025</year>
+      <uri>https://openreview.net/forum?id=ykZibuSbJj</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-hill2025sct_paper">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Hill</surname><given-names>Adrian</given-names></name>
+        <name><surname>Dalle</surname><given-names>Guillaume</given-names></name>
+      </person-group>
+      <article-title>Sparser, better, faster, stronger: Sparsity detection for efficient automatic differentiation</article-title>
+      <source>Transactions on Machine Learning Research</source>
+      <year iso-8601-date="2025-06">2025</year><month>06</month>
+      <uri>https://openreview.net/forum?id=GtXSN52nIW</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-kitchin2026difflow">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <name><surname>Kitchin</surname><given-names>John R.</given-names></name>
+      </person-group>
+      <article-title>difflow: A JAX-based differentiable flowsheet framework for chemical processes</article-title>
+      <year iso-8601-date="2026">2026</year>
+      <uri>https://doi.org/10.5281/zenodo.23825950</uri>
+      <pub-id pub-id-type="doi">10.5281/zenodo.23825950</pub-id>
+    </element-citation>
+  </ref>
+  <ref id="ref-kitchin2026pounce">
+    <element-citation publication-type="software">
+      <person-group person-group-type="author">
+        <name><surname>Kitchin</surname><given-names>John R.</given-names></name>
+      </person-group>
+      <article-title>POUNCE: A pure-Rust port of the Ipopt interior-point NLP solver</article-title>
+      <year iso-8601-date="2026">2026</year>
+      <uri>https://doi.org/10.5281/zenodo.24249694</uri>
+      <pub-id pub-id-type="doi">10.5281/zenodo.24249694</pub-id>
+    </element-citation>
+  </ref>
+  <ref id="ref-korolev2026block_sparse_gn">
+    <element-citation>
+      <person-group person-group-type="author">
+        <name><surname>Korolev</surname><given-names>Denis</given-names></name>
+        <name><surname>Hill</surname><given-names>Adrian</given-names></name>
+        <name><surname>Lee</surname><given-names>Jeeeun</given-names></name>
+      </person-group>
+      <article-title>Block-sparse Gauss-Newton optimization of finite basis physics-informed neural networks: Sparse automatic differentiation approach</article-title>
+      <publisher-name>arXiv:2611.13231</publisher-name>
+      <year iso-8601-date="2026">2026</year>
+      <uri>https://arxiv.org/abs/2611.13231</uri>
+      <pub-id pub-id-type="doi">10.48550/arXiv.2611.13231</pub-id>
+    </element-citation>
+  </ref>
+  <ref id="ref-langer2026truncated">
+    <element-citation publication-type="paper-conference">
+      <person-group person-group-type="author">
+        <name><surname>Langer</surname><given-names>Marcel F.</given-names></name>
+        <name><surname>Hill</surname><given-names>Adrian</given-names></name>
+        <name><surname>Ceriotti</surname><given-names>Michele</given-names></name>
+      </person-group>
+      <article-title>Truncated automatic sparse differentiation for machine learning interatomic potentials</article-title>
+      <source>NeurIPS 2026 workshop on Sim2Science: ML with imperfect scientific models</source>
+      <year iso-8601-date="2026">2026</year>
+      <uri>https://openreview.net/forum?id=Ec1UuQEzG6</uri>
+    </element-citation>
+  </ref>
+  <ref id="ref-liu2026jax_amg">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Liu</surname><given-names>Yi</given-names></name>
+        <name><surname>Fan</surname><given-names>Xiantao</given-names></name>
+        <name><surname>Wang</surname><given-names>Jian-Xun</given-names></name>
+      </person-group>
+      <article-title>JAX-AMG: A GPU-accelerated differentiable sparse linear solver library for JAX</article-title>
+      <source>SoftwareX</source>
+      <publisher-name>Elsevier BV</publisher-name>
+      <year iso-8601-date="2026-09">2026</year><month>09</month>
+      <volume>35</volume>
+      <uri>https://doi.org/10.1016/j.softx.2026.102966</uri>
+      <pub-id pub-id-type="doi">10.1016/j.softx.2026.102966</pub-id>
+      <fpage>102966</fpage>
+      <lpage></lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-montoison2025revisiting_coloring">
+    <element-citation>
+      <person-group person-group-type="author">
+        <name><surname>Montoison</surname><given-names>Alexis</given-names></name>
+        <name><surname>Dalle</surname><given-names>Guillaume</given-names></name>
+        <name><surname>Gebremedhin</surname><given-names>Assefaw Hadish</given-names></name>
+      </person-group>
+      <article-title>Revisiting sparse matrix coloring and bicoloring</article-title>
+      <publisher-name>arXiv:2505.07308</publisher-name>
+      <year iso-8601-date="2025">2025</year>
+      <uri>https://arxiv.org/abs/2505.07308</uri>
+      <pub-id pub-id-type="doi">10.48550/arXiv.2505.07308</pub-id>
+    </element-citation>
+  </ref>
+  <ref id="ref-pal2026nonlinearsolve">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Pal</surname><given-names>Avik</given-names></name>
+        <name><surname>Holtorf</surname><given-names>Flemming</given-names></name>
+        <name><surname>Larsson</surname><given-names>Axel</given-names></name>
+        <name><surname>Loman</surname><given-names>Torkel E.</given-names></name>
+        <string-name>Utkarsh</string-name>
+        <name><surname>Schäfer</surname><given-names>Frank</given-names></name>
+        <name><surname>Qu</surname><given-names>Qingyu</given-names></name>
+        <name><surname>Edelman</surname><given-names>Alan</given-names></name>
+        <name><surname>Rackauckas</surname><given-names>Christopher</given-names></name>
+      </person-group>
+      <article-title>NonlinearSolve.jl: High-performance and robust solvers for systems of nonlinear equations in Julia</article-title>
+      <source>ACM Transactions on Mathematical Software</source>
+      <year iso-8601-date="2026">2026</year>
+      <volume>52</volume>
+      <issue>1</issue>
+      <uri>https://doi.org/10.1145/3779117</uri>
+      <pub-id pub-id-type="doi">10.1145/3779117</pub-id>
+      <fpage>1:1</fpage>
+      <lpage>1:26</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-powell1979hessian">
+    <element-citation publication-type="article-journal">
+      <person-group person-group-type="author">
+        <name><surname>Powell</surname><given-names>M. J. D.</given-names></name>
+        <name><surname>Toint</surname><given-names>Ph. L.</given-names></name>
+      </person-group>
+      <article-title>On the estimation of sparse Hessian matrices</article-title>
+      <source>SIAM Journal on Numerical Analysis</source>
+      <publisher-name>Society for Industrial; Applied Mathematics</publisher-name>
+      <year iso-8601-date="1979-12">1979</year><month>12</month>
+      <volume>16</volume>
+      <issue>6</issue>
+      <uri>https://epubs.siam.org/doi/abs/10.1137/0716078</uri>
+      <pub-id pub-id-type="doi">10.1137/0716078</pub-id>
+      <fpage>1060</fpage>
+      <lpage>1074</lpage>
+    </element-citation>
+  </ref>
+  <ref id="ref-pundir2026tatva">
+    <element-citation>
+      <person-group person-group-type="author">
+        <name><surname>Pundir</surname><given-names>Mohit</given-names></name>
+        <name><surname>Lorez</surname><given-names>Flavio</given-names></name>
+        <name><surname>Kammer</surname><given-names>David S.</given-names></name>
+      </person-group>
+      <article-title>A versatile FEM framework with native GPU scalability via globally-applied AD</article-title>
+      <publisher-name>arXiv:2602.12365</publisher-name>
+      <year iso-8601-date="2026">2026</year>
+      <uri>https://arxiv.org/abs/2602.12365</uri>
+      <pub-id pub-id-type="doi">10.48550/arXiv.2602.12365</pub-id>
+    </element-citation>
+  </ref>
+  <ref id="ref-rader2023lineax">
+    <element-citation>
+      <person-group person-group-type="author">
+        <name><surname>Rader</surname><given-names>Jason</given-names></name>
+        <name><surname>Lyons</surname><given-names>Terry J.</given-names></name>
+        <name><surname>Kidger</surname><given-names>Patrick</given-names></name>
+      </person-group>
+      <article-title>Lineax: Unified linear solves and linear least-squares in JAX and Equinox</article-title>
+      <publisher-name>arXiv:2311.17283</publisher-name>
+      <year iso-8601-date="2023">2023</year>
+      <uri>https://arxiv.org/abs/2311.17283</uri>
+      <pub-id pub-id-type="doi">10.48550/arXiv.2311.17283</pub-id>
+    </element-citation>
+  </ref>
+  <ref id="ref-simpson2024sparse_jax_blog">
+    <element-citation>
+      <person-group person-group-type="author">
+        <name><surname>Simpson</surname><given-names>Dan</given-names></name>
+      </person-group>
+      <article-title>An unexpected detour into partially symbolic, sparsity-expoiting autodiff; or Lord won’t you buy me a Laplace approximation</article-title>
+      <publisher-name>Blog post, Un garçon pas comme les autres (Bayes)</publisher-name>
+      <year iso-8601-date="2024-05">2024</year><month>05</month>
+      <uri>https://dansblog.netlify.app/posts/2024-05-08-laplace/laplace</uri>
+    </element-citation>
+  </ref>
+</ref-list>
+<fn-group>
+  <fn id="fn1">
+    <label>1</label><p><ext-link ext-link-type="uri" xlink:href="https://github.com/adrhill/asdex">https://github.com/adrhill/asdex</ext-link></p>
+  </fn>
+  <fn id="fn2">
+    <label>2</label><p><ext-link ext-link-type="uri" xlink:href="https://github.com/mfschubert/sparsejac">https://github.com/mfschubert/sparsejac</ext-link></p>
+  </fn>
+  <fn id="fn3">
+    <label>3</label><p><ext-link ext-link-type="uri" xlink:href="https://github.com/gdalle/sparsediffax">https://github.com/gdalle/sparsediffax</ext-link></p>
+  </fn>
+  <fn id="fn4">
+    <label>4</label><p><ext-link ext-link-type="uri" xlink:href="https://github.com/nardi/jax-nansparse">https://github.com/nardi/jax-nansparse</ext-link></p>
+  </fn>
+  <fn id="fn5">
+    <label>5</label><p><ext-link ext-link-type="uri" xlink:href="https://github.com/johnviljoen/jax2sympy">https://github.com/johnviljoen/jax2sympy</ext-link></p>
+  </fn>
+  <fn id="fn6">
+    <label>6</label><p><ext-link ext-link-type="uri" xlink:href="https://github.com/jx-wang-s-group/JAX-AMG">https://github.com/jx-wang-s-group/JAX-AMG</ext-link></p>
+  </fn>
+  <fn id="fn7">
+    <label>7</label><p><ext-link ext-link-type="uri" xlink:href="https://github.com/smec-ethz/tatva">https://github.com/smec-ethz/tatva</ext-link></p>
+  </fn>
+  <fn id="fn8">
+    <label>8</label><p><ext-link ext-link-type="uri" xlink:href="https://docs.jax.dev/en/latest/jaxpr.html">https://docs.jax.dev/en/latest/jaxpr.html</ext-link></p>
+  </fn>
+  <fn id="fn9">
+    <label>9</label><p>The only exceptions are mutable array references
+    (i.e., <monospace>jax.new_ref</monospace>), which
+    <monospace>asdex</monospace> rejects by design: since sparsity
+    patterns are detected once and then reused for every evaluation,
+    they are only valid if the output of a function depends on nothing
+    but its inputs.</p>
+  </fn>
+  <fn id="fn10">
+    <label>10</label><p>By specifying a
+    <monospace>chunk_size</monospace> in <monospace>asdex</monospace>,
+    the number of products computed in parallel can be limited via
+    <monospace>jax.lax.map</monospace>, bounding memory usage.</p>
+  </fn>
+  <fn id="fn11">
+    <label>11</label><p><ext-link ext-link-type="uri" xlink:href="https://github.com/jax-ml/jax/issues/1032">https://github.com/jax-ml/jax/issues/1032</ext-link></p>
+  </fn>
+  <fn id="fn12">
+    <label>12</label><p><ext-link ext-link-type="uri" xlink:href="https://github.com/nardi/splineax">https://github.com/nardi/splineax</ext-link></p>
+  </fn>
+  <fn id="fn13">
+    <label>13</label><p><ext-link ext-link-type="uri" xlink:href="https://github.com/Naruki-Ichihara/feax">https://github.com/Naruki-Ichihara/feax</ext-link></p>
+  </fn>
+</fn-group>
+</back>
+</article>
